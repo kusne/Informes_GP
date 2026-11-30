@@ -29,6 +29,15 @@ export function redactarObservacionesUnificadas(m,hora){
   texto+=" En el móvil N° "+numero+" "+(nombres.length===1?"se retira ":"se retira el personal policial: ")+nombres.join(" y ")+ ".";
  }
  if(m.clasificaciones?.some(c=>c.recurso==="movilidad"&&c.tipo==="INTERCAMBIO")&&!m.retirados?.personal?.length)texto+=" No se retira personal policial del operativo.";
+ for(const numero of [...new Set((m.elementos_por_unidad_retiro||[]).map(x=>x.unidad))]){
+  const items=m.elementos_por_unidad_retiro.filter(x=>x.unidad===numero).map(x=>x.grupo.slice(10)+": "+x.valor);
+  texto+=" Con el móvil N° "+numero+" se retiran los elementos "+items.join(" / ")+ ".";
+ }
+ for(const numero of [...new Set((m.intervinientes_por_unidad||[]).map(x=>x.unidad))]){
+  const personas=m.intervinientes_por_unidad.filter(x=>x.unidad===numero&&x.grupo==="personal").map(x=>presentarPersonalOperativo(x.valor).valor);
+  const unidadSale=[...movilidad(m.retirados),...movilidad(m.intervinientes)].includes(numero);
+  if(personas.length&&unidadSale)texto+=" Se retira con el móvil N° "+numero+" "+personas.join(" y ")+", sin haberse incorporado a la dotación.";
+ }
  if(visitas.length)texto+=" Intervienen "+visitas.join("; ")+", sin incorporarse a la dotación del operativo.";
  texto+=" La dotación consignada queda afectada al operativo.";
  return texto;

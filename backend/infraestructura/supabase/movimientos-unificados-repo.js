@@ -3,6 +3,7 @@ import { obtenerEstadoOperativoV2 } from "./operativos-estado-v2-repo.js";
 import { dotacionVigenteOperativo } from "./movimientos-recursos-repo.js";
 import { planificarTransferencias, validarAltasSinDuplicar, validarTransporteRetiro } from "../../dominio/compartido/recursos/transferencias-unificadas.js";
 import { construirInformeMovimientoUnificado } from "../../dominio/movimientos/unificado/informe.js";
+import { leerAsociacionesUnidades, planificarUnidades } from "../../dominio/compartido/recursos/unidades-movimientos.js";
 import { modoEnsayoActivo } from "../ensayo/modo-ensayo.js";
 export async function listarOperativosMovimiento(guardiaFecha){
  if(!supabase||!/^\d{4}-\d{2}-\d{2}$/.test(guardiaFecha||""))throw Error("Falta conexión o fecha de guardia.");
@@ -18,7 +19,7 @@ export async function listarOperativosMovimiento(guardiaFecha){
  }
  return filas;
 }
-export async function guardarMovimientoUnificado({principal,secundario,altas,bajas,intervinientes,transferencias,transporte_retiro={}}={}){
+export async function guardarMovimientoUnificado({principal,secundario,altas,bajas,intervinientes,transferencias,transporte_retiro={},distribucion}={}){
  if(modoEnsayoActivo())throw Error("No se permite guardar movimientos en modo ensayo.");
  if(!supabase)throw Error("Sin conexión a Supabase.");
  const cargar=async ref=>{
@@ -29,7 +30,20 @@ export async function guardarMovimientoUnificado({principal,secundario,altas,baj
  };
  const a=await cargar(principal),b=secundario?await cargar(secundario):null;
  if(b&&a.id===b.id)throw Error("Elegí dos operativos diferentes.");
- const plan=planificarTransferencias({actual:dotacionVigenteOperativo(a),otro:b?dotacionVigenteOperativo(b):null,altas,bajas,intervinientes,transferencias});
+ const actual=dotacionVigenteOperativo(a),otro=b?dotacionVigenteOperativo(b):null;
+ const agrupado=distribucion?planificarUnidades({actual,otro,distribucion,
+  asociacionesActual:leerAsociacionesUnidades(a,actual),asociacionesOtro:leerAsociacionesUnidades(b,otro)}):null;
+ // Guardar sólo organización no debe emitir un parte ni generar un movimiento falso.
+ if(agrupado&&!agrupado.plan){
+  if(!agrupado.modificoAsociaciones)throw Error("No hay cambios en la organización.");
+  const fecha=new Date().toISOString(),datos={...(a.datos||{}),distribucion_unidades:{fecha_evento:fecha,asociaciones:agrupado.asociaciones.principal}};
+  const {data,error}=await supabase.from(TABLAS_SUPABASE.operativosEstado).update({datos,updated_at:fecha}).eq("id",a.id).eq("estado","EN_CURSO").eq("updated_at",a.updated_at).select("id").maybeSingle();
+  if(error)throw error;
+  if(!data)throw Error("La dotación cambió antes de guardar. Reabrí el operativo.");
+  return {texto:"",movimientos:[],soloOrganizacion:true};
+ }
+ const plan=agrupado?.plan||planificarTransferencias({actual,otro,altas,bajas,intervinientes,transferencias});
+ if(agrupado)transporte_retiro=agrupado.transporte;
  if(!transporte_retiro||typeof transporte_retiro!=="object"||Array.isArray(transporte_retiro)||Object.keys(transporte_retiro).some(k=>!["principal","secundario"].includes(k)))throw Error("Transporte de retiro inválido.");
  plan.principal.transporte_retiro=validarTransporteRetiro(plan.principal,transporte_retiro.principal);
  if(plan.secundario)plan.secundario.transporte_retiro=validarTransporteRetiro(plan.secundario,transporte_retiro.secundario);
