@@ -1,11 +1,13 @@
 // La dotación plana sigue siendo la fuente institucional; las asociaciones son
 // una capa explícita, no una inferencia basada en el orden del personal.
+import { presentarPersonalOperativo } from "./catalogo-recursos-operativos.js";
 import { planificarTransferencias, opcionesTransporteRetiro, validarTransporteRetiro } from "./transferencias-unificadas.js";
 const lista=(r,k)=>k.startsWith("elementos.")?(r?.elementos?.[k.slice(10)]||[]):(r?.[k]||[]);
 const movilidad=r=>[...lista(r,"moviles"),...lista(r,"motos")].map(String);
 const grupos=r=>["personal",...Object.keys(r?.elementos||{}).map(k=>"elementos."+k)];
 const vacio=()=>({personal:[],moviles:[],motos:[],elementos:{}});
 const id=(k,v)=>JSON.stringify([k,String(v)]);
+const identidad=(k,v)=>JSON.stringify([k,String(k==="personal"?presentarPersonalOperativo(v).valor:v).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"")]);
 const filas=r=>grupos(r).flatMap(k=>lista(r,k).map(v=>({grupo:k,valor:String(v)})));
 const unidades=r=>["moviles","motos"].flatMap(tipo=>lista(r,tipo).map(numero=>({tipo,numero:String(numero)})));
 const agregar=(r,k,v)=>{if(k.startsWith("elementos."))(r.elementos[k.slice(10)]??=[]).push(v);else r[k].push(v);};
@@ -73,7 +75,8 @@ function destino(origen,accion){
 export function planificarUnidades({actual,otro=null,distribucion,asociacionesActual=[],asociacionesOtro=[]}={}){
  if(!Array.isArray(distribucion?.unidades)||!Array.isArray(distribucion?.recursos))throw Error("Distribución de unidades inválida.");
  const mapa=new Map(),vistos=new Set(),datos={altas:vacio(),bajas:vacio(),intervinientes:vacio(),transferencias:vacio()};
- const vinculados={principal:[],secundario:[]},salientes={principal:[],secundario:[]};
+ const vinculados={principal:[],secundario:[]},salientes={principal:[],secundario:[]},visitas=[];
+ const identidades=new Set([...filas(actual),...filas(otro)].map(x=>identidad(x.grupo,x.valor)));
  function registrar(k,v,accion){
   if(accion==="alta")agregar(datos.altas,k,v);
   if(accion==="baja"||accion==="transferir")agregar(datos.bajas,k,v);
@@ -92,14 +95,20 @@ export function planificarUnidades({actual,otro=null,distribucion,asociacionesAc
  for(const u of [...unidades(actual),...unidades(otro)])if(!mapa.has(u.numero))throw Error("Falta una unidad vigente en la distribución.");
  for(const r of distribucion.recursos){
   const k=r?.grupo,v=String(r?.valor||"").trim(),key=id(k,v);
-  if(!v||!(k==="personal"||/^elementos\.[a-zA-Z0-9_-]+$/.test(k||""))||vistos.has(key))throw Error("Recurso duplicado o inválido.");
+  if(!v||!(k==="personal"||(/^elementos\.[a-zA-Z0-9_-]+$/.test(k||"")&&!["__proto__","constructor","prototype"].includes(k.slice(10))))||vistos.has(key))throw Error("Recurso duplicado o inválido.");
   vistos.add(key);
   const origen=origenRecurso(actual,otro,k,v),unidad=r.unidad?mapa.get(String(r.unidad)):null;
+  if(origen==="externo"){
+   const normal=identidad(k,v);
+   if(identidades.has(normal))throw Error("El recurso "+v+" ya figura con otra denominación.");
+   identidades.add(normal);
+  }
   if(r.unidad&&!unidad)throw Error("El recurso apunta a una unidad inexistente.");
   const accion=unidad?accionAsociada(origen,unidad,!!otro):r.accion||"";
   if(!accionesRecurso(origen,!!otro).some(([x])=>x===accion))throw Error("Acción no permitida para "+v+".");
   const final=destino(origen,accion);
   registrar(k,v,accion);
+  if(accion==="interviene"&&unidad)visitas.push({grupo:k,valor:v,unidad:unidad.numero});
   if(unidad&&final&&unidad.destino===final)vinculados[final].push({grupo:k,valor:v,unidad:unidad.numero});
   if(origen==="principal"&&["baja","transferir"].includes(accion)&&unidad)salientes.principal.push({grupo:k,valor:v,unidad:unidad.numero});
   if(origen==="secundario"&&accion==="alta"&&unidad)salientes.secundario.push({grupo:k,valor:v,unidad:unidad.numero});
@@ -122,6 +131,7 @@ export function planificarUnidades({actual,otro=null,distribucion,asociacionesAc
   }));
   m.transporte_retiro=transporte[lado];
   m.asociaciones_unidades=asociaciones[lado];
+  if(lado==="principal")m.intervinientes_por_unidad=visitas;
   m.elementos_por_unidad_retiro=salientes[lado].filter(x=>x.grupo.startsWith("elementos.")&&opciones.includes(x.unidad));
  }
  return {plan,datos,asociaciones,transporte,modificoAsociaciones:!iguales(asociaciones.principal,filtrarAsociacionesUnidades(asociacionesActual,actual))};

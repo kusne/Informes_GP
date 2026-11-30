@@ -1,4 +1,4 @@
-import { obtenerCatalogoRecursosOperativos, modoEnsayoActivo } from "../../../api/app-api.js";
+import { obtenerCatalogoRecursosOperativos, presentarPersonalOperativo, modoEnsayoActivo } from "../../../api/app-api.js";
 import { obtenerEstadoOperativoV2, dotacionVigenteOperativo } from "../../../api/persistencia-api.js";
 import { consultarRecursosGuardiaV2 } from "../../../api/recursos-guardia-api.js";
 import { tituloMovimientoUnificado, listarOperativosMovimiento, guardarMovimientoUnificado, leerAsociacionesUnidades, crearDistribucionUnidades, origenUnidad, origenRecurso, accionesUnidad, accionesRecurso, planificarUnidades } from "../../../api/movimientos-unificados-api.js";
@@ -31,7 +31,11 @@ export async function iniciarMovimientosUnificados({host,operativoSeleccionado}=
  const origenU=n=>origenUnidad(actual,otro,n),origenR=r=>origenRecurso(actual,otro,r.grupo,r.valor);
  const opcionesDestino=()=>[["","Recursos generales / sin asociación"],...distribucion.unidades.map(u=>[u.numero,(u.tipo==="motos"?"Moto ":"Móvil ")+u.numero])];
  const textoOrigen=o=>o==="principal"?"Operativo actual":o==="secundario"?"Otra patrulla":"Recurso externo";
- const listaDisponible=(k,items)=>unico(items).filter(v=>!distribucion.recursos.some(r=>r.grupo===k&&clave(r.valor)===clave(v)));
+ const identidad=(k,v)=>clave(k==="personal"?presentarPersonalOperativo(v).valor:v);
+ const listaDisponible=(k,items)=>{
+  const usados=new Set(distribucion.recursos.filter(r=>r.grupo===k).map(r=>identidad(k,r.valor)));
+  return unico(items).filter(v=>{const key=identidad(k,v);if(usados.has(key))return false;usados.add(key);return true;});
+ };
  function resumenDotacion(r){return ["Personal: "+(r.personal.join(" / ")||"—"),"Móviles: "+([...r.moviles,...r.motos].join(" / ")||"—"),...Object.entries(r.elementos).filter(([,v])=>v.length).map(([k,v])=>nombre("elementos."+k)+": "+v.join(" / "))].join("\n");}
  function calcular(){return planificarUnidades({actual,otro,distribucion,asociacionesActual:asocA,asociacionesOtro:asocB});}
  function mostrar(){
@@ -76,6 +80,15 @@ export async function iniciarMovimientosUnificados({host,operativoSeleccionado}=
    if(!list.length)c.append(crear("small","Sin asociación registrada.","mg-estado"));else list.forEach(r=>c.append(filaRecurso(r)));
   }
   c.append(agregarRecurso(u.numero));
+  // Una asignación en bloque requiere confirmación expresa: nunca se deduce
+  // que todo el personal/equipo viaja en un móvil por ser el único existente.
+  if(o==="principal"&&!u.accion){
+   const generales=distribucion.recursos.filter(r=>!r.unidad&&!r.accion&&origenR(r)==="principal");
+   if(generales.length)c.append(btn("Asignar todos los recursos generales ("+generales.length+")",()=>{
+    if(!confirm("¿Confirmás que los "+generales.length+" recursos generales seleccionables pertenecen a esta unidad?"))return;
+    generales.forEach(r=>{r.unidad=u.numero;r.accion="";});pintar();
+   }));
+  }
   if(o==="externo")c.append(btn("Quitar unidad",()=>{distribucion.recursos.filter(r=>r.unidad===u.numero).forEach(r=>{r.unidad="";r.accion="";});distribucion.unidades=distribucion.unidades.filter(x=>x!==u);pintar();}));
   return c;
  }
@@ -99,7 +112,12 @@ export async function iniciarMovimientosUnificados({host,operativoSeleccionado}=
   const general=crear("section","","mg-unidad");general.append(crear("h3","Recursos generales del operativo"),crear("p","Los recursos sin asociación permanecen por defecto. Asigná a un móvil sólo lo que realmente viaja con él."));
   const generales=distribucion.recursos.filter(r=>!r.unidad&&origenR(r)!=="secundario");
   if(!generales.length)general.append(crear("small","Sin recursos generales.","mg-estado"));
-  generales.forEach(r=>general.append(filaRecurso(r)));general.append(agregarRecurso(""));zona.append(general);
+  for(const [titulo,filtrar] of [["Personal sin asociación",r=>r.grupo==="personal"],["Elementos sin asociación",r=>r.grupo!=="personal"]]){
+   const items=generales.filter(filtrar);if(!items.length)continue;
+   const d=crear("details","","mg-disponibles");d.append(crear("summary",titulo+" · "+items.length));d.open=items.length<=3;
+   items.forEach(r=>d.append(filaRecurso(r)));general.append(d);
+  }
+  general.append(agregarRecurso(""));zona.append(general);
   if(ajenas.length){zona.append(crear("h3","Unidades de apoyo / intervinientes"));ajenas.forEach(u=>zona.append(tarjeta(u)));}
   const externos=distribucion.recursos.filter(r=>!r.unidad&&origenR(r)==="secundario");
   if(externos.length){const d=crear("details","","mg-unidad");d.append(crear("summary","Recursos sin asociación de la otra patrulla · "+externos.length));externos.forEach(r=>d.append(filaRecurso(r)));zona.append(d);}

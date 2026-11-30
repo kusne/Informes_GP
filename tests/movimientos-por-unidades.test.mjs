@@ -62,3 +62,18 @@ test("no permite duplicar unidades o recursos",()=>{
  const d=crearDistribucionUnidades(a);d.recursos.push({...d.recursos[0]});
  assert.throws(()=>planificarUnidades({actual:a,distribucion:d}),/duplicado/);
 });
+
+test("no permite agregar alias de un efectivo ya presente",()=>{
+ const actual={...a,personal:["JEFE","B"]};
+ const d=crearDistribucionUnidades(actual);
+ d.recursos.push({grupo:"personal",valor:"Subcomisario Choque José María",unidad:"100",accion:""});
+ assert.throws(()=>planificarUnidades({actual,distribucion:d}),/otra denominación/);
+});
+test("interviniente asociado a unidad saliente conserva su condición no vigente",()=>{
+ const d=crearDistribucionUnidades(a,null,asoc);
+ d.unidades[0].accion="baja";
+ d.recursos.push({grupo:"personal",valor:"Visitante",unidad:"100",accion:""});
+ const r=planificarUnidades({actual:a,distribucion:d,asociacionesActual:asoc});
+ assert.deepEqual(r.plan.principal.intervinientes_por_unidad,[{grupo:"personal",valor:"Visitante",unidad:"100"}]);
+ assert.deepEqual(r.plan.principal.vigente.personal,["B"]);
+});
