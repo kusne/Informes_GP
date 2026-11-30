@@ -73,3 +73,22 @@ test("intercambio conserva las seis líneas originales de equipos, incluidos có
  assert.ok(salida.includes(elementos));
  assert.deepEqual(m.vigente.elementos,actual.elementos);
 });
+
+
+test("ACOPLE institucional: entra personal y móvil y sale otra unidad, sin encabezado genérico",()=>{
+ const anterior={personal:["Oficial de Policia","Subinspector Messa Florencia Vanina","Suboficial de Policia Benavidez Claudio Uriel"],moviles:["12428"],motos:[],elementos:{pda:["67","68"],impresoras:["64"],alometros:["ARTL-0425"],alcoholimetros:["ARLM-0536"]}};
+ const m=planificarTransferencias({actual:anterior,altas:{personal:["SUBJEFE"],moviles:["8105"]},bajas:{personal:["Oficial de Policia"],moviles:["12428"]}}).principal;
+ m.transporte_retiro=validarTransporteRetiro(m,[{personal:"Oficial de Policia",movil:"12428"}]);
+ const elementos="Escopetas: /\nHt: /\nPda: 67/68\nImpresoras: 64\nAlómetros: ARTL-0425\nAlcoholímetros: ARLM-0536";
+ const operativo={guardia_fecha:"2026-11-30",tipo_nombre:"OCV",hora_inicio:"18:30",hora_fin:"20:30",lugar:"Rn168 Km18, Tunel Subfluvial",elementos,datos:{ordenes_origen:["O.S. G.P N°2326/26"]}};
+ const esperado=["*Policia de la Provincia de Santa Fe - Direccion General Guardia Provincial*","*Brigada Motorizada Centro Norte*","*Tercio Charlie*","","*ACOPLE OCV O.S. G.P N°2326/26*","","*Fecha:* 30/11/2026","*Horario:* 18:30 A 20:30 HS","*Lugar:* Rn168 Km18, Tunel Subfluvial","","*Personal Policial:*","Subjefe BMZCN Inspector Fertonani Sebastián","Subinspector Messa Florencia Vanina","Suboficial de Policia Benavidez Claudio Uriel","","*Móviles:* 8105","","*Elementos:*",elementos,"","*Observaciones:*","Siendo las 19:52 hs se realiza Acople de personal policial y móvil ut- supra y se retira del Operativo el Oficial de Policia y el móvil 12428."].join("\n");
+ assert.equal(construirInformeMovimientoUnificado(m,operativo,"19:52"),esperado);
+ assert.equal(m.modo,"MOVIMIENTO_COMBINADO"); // clasificaciones internas intactas
+});
+test("selección explícita de tipo institucional válida y rechazo del genérico",()=>{
+ const m=planificarTransferencias({actual:a,altas:{personal:["Oficial C"],moviles:["200"]},bajas:{personal:["Oficial A"],moviles:["100"]}}).principal;
+ m.tipo_informe_movimiento="INTERCAMBIO DE MÓVILES";
+ assert.match(construirInformeMovimientoUnificado(m,op,"15:30"),/\*INTERCAMBIO DE MÓVILES/);
+ m.tipo_informe_movimiento="MOVIMIENTO DE RECURSOS";
+ assert.throws(()=>construirInformeMovimientoUnificado(m,op,"15:30"),/tipo de informe elegido/);
+});

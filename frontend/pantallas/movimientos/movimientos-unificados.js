@@ -1,7 +1,7 @@
 import { obtenerCatalogoRecursosOperativos, presentarPersonalOperativo, modoEnsayoActivo } from "../../../api/app-api.js";
 import { obtenerEstadoOperativoV2, dotacionVigenteOperativo } from "../../../api/persistencia-api.js";
 import { consultarRecursosGuardiaV2 } from "../../../api/recursos-guardia-api.js";
-import { tituloMovimientoUnificado, listarOperativosMovimiento, guardarMovimientoUnificado, leerAsociacionesUnidades, crearDistribucionUnidades, origenUnidad, origenRecurso, accionesUnidad, accionesRecurso, planificarUnidades } from "../../../api/movimientos-unificados-api.js";
+import { tituloMovimientoUnificado, tiposInformeMovimiento, construirInformeMovimientoUnificado, listarOperativosMovimiento, guardarMovimientoUnificado, leerAsociacionesUnidades, crearDistribucionUnidades, origenUnidad, origenRecurso, accionesUnidad, accionesRecurso, planificarUnidades } from "../../../api/movimientos-unificados-api.js";
 import { abrirWhatsappAppDirectamente } from "../../servicios/whatsapp/abrir-whatsapp.js";
 const crear=(tag,txt,clase)=>{const e=document.createElement(tag);if(txt)e.textContent=txt;if(clase)e.className=clase;return e;};
 const select=(items,valor,etiqueta)=>{const s=crear("select");s.setAttribute("aria-label",etiqueta);for(const [v,t] of items){const o=crear("option",t);o.value=v;s.append(o);}s.value=valor;return s;};
@@ -25,7 +25,12 @@ export async function iniciarMovimientosUnificados({host,operativoSeleccionado}=
  const lab=crear("label","Otra patrulla / operativo (opcional)");lab.append(selector);panel.append(lab);
  const zona=crear("div","","mg-unidades"),estado=crear("p","","mg-resultado"),resumen=crear("pre"),error=crear("p");error.dataset.error="";error.setAttribute("role","alert");estado.setAttribute("aria-live","polite");resumen.dataset.resumen="";resumen.style.whiteSpace="pre-wrap";
  const enviar=btn("Confirmar y enviar por WhatsApp",guardar),reintentar=btn("Volver a abrir WhatsApp",()=>{if(guardado)abrirWhatsappAppDirectamente(guardado);});reintentar.hidden=true;
- panel.append(zona,crear("h3","Resultado previsto"),estado,resumen,error,enviar,reintentar);
+ const tipoInforme=select([["","Automático"]],"","Tipo de informe institucional");
+ const campoTipo=crear("label","Tipo de informe institucional");campoTipo.append(tipoInforme);campoTipo.hidden=true;
+ const vista=crear("details","","mg-unidad"),textoPrevio=crear("pre");textoPrevio.style.whiteSpace="pre-wrap";textoPrevio.style.overflowWrap="anywhere";textoPrevio.dataset.resumen="";
+ vista.append(crear("summary","Vista previa del informe para WhatsApp"),textoPrevio);vista.hidden=true;
+ tipoInforme.addEventListener("change",()=>mostrar());
+ panel.append(zona,crear("h3","Resultado previsto"),campoTipo,estado,resumen,vista,error,enviar,reintentar);
  const grupos=[["personal","Personal policial",unico([...(padron.personal||[]),...(catalogo.personal||[])])],...catalogo.elementos.map(g=>["elementos."+g.clave,g.etiqueta,g.items])];
  const nombre=k=>grupos.find(g=>g[0]===k)?.[1]||k.replace("elementos.","");
  const origenU=n=>origenUnidad(actual,otro,n),origenR=r=>origenRecurso(actual,otro,r.grupo,r.valor);
@@ -42,11 +47,23 @@ export async function iniciarMovimientosUnificados({host,operativoSeleccionado}=
   if(terminado)return null;
   try{
    const r=calcular(),plan=r.plan;
+   const elegido=tipoInforme.value;
+   tipoInforme.replaceChildren();
+   const tipos=plan?tiposInformeMovimiento(plan.principal):[];
+   for(const [v,t] of [["","Automático"],...tipos.map(t=>[t,t])]){const o=crear("option",t);o.value=v;tipoInforme.append(o);}
+   tipoInforme.value=tipos.includes(elegido)?elegido:"";
+   campoTipo.hidden=tipos.length<2;
+   if(plan&&tipoInforme.value)plan.principal.tipo_informe_movimiento=tipoInforme.value;
+   vista.hidden=!plan;
+   if(plan){
+    const hora=new Intl.DateTimeFormat("es-AR",{timeZone:"America/Argentina/Buenos_Aires",hour:"2-digit",minute:"2-digit",hour12:false}).format(new Date());
+    textoPrevio.textContent=construirInformeMovimientoUnificado(plan.principal,a,hora)+(plan.secundario?"\n\n────────────\n\n"+construirInformeMovimientoUnificado(plan.secundario,b,hora):"");
+   }else textoPrevio.textContent="";
    estado.textContent=plan?tituloMovimientoUnificado(plan.principal)+(plan.secundario?" + "+tituloMovimientoUnificado(plan.secundario)+" (otra patrulla)":""):r.modificoAsociaciones?"Sólo organización · no se enviará un informe":"Sin movimientos ni cambios de organización";
    resumen.textContent="Dotación resultante:\n"+resumenDotacion(plan?.principal.vigente||actual)+(plan?.secundario?"\n\nOtra patrulla:\n"+resumenDotacion(plan.secundario.vigente):"");
    enviar.textContent=plan?"Confirmar y enviar por WhatsApp":"Guardar organización sin enviar";
    enviar.disabled=guardando||(!plan&&!r.modificoAsociaciones);return r;
-  }catch(e){estado.textContent=e.message;resumen.textContent="";enviar.disabled=true;return null;}
+  }catch(e){estado.textContent=e.message;resumen.textContent="";vista.hidden=true;campoTipo.hidden=true;enviar.disabled=true;return null;}
  }
  function filaRecurso(r){
   const fila=crear("div","","mg-recurso"),titulo=crear("strong",r.valor),meta=crear("small",nombre(r.grupo)+" · "+textoOrigen(origenR(r)),"mg-estado");fila.append(titulo,meta);
@@ -135,7 +152,7 @@ export async function iniciarMovimientosUnificados({host,operativoSeleccionado}=
   if(!confirm(r.plan?"¿Confirmás el movimiento y la dotación resultante?":"¿Guardar la organización de las unidades sin emitir un informe?"))return;
   guardando=true;panel.querySelectorAll("button,select").forEach(e=>e.disabled=true);
   try{
-   const result=await guardarMovimientoUnificado({principal:ref(a),secundario:b?ref(b):null,distribucion});
+   const result=await guardarMovimientoUnificado({principal:ref(a),secundario:b?ref(b):null,distribucion,tipo_informe_movimiento:r.plan?tituloMovimientoUnificado(r.plan.principal):undefined});
    terminado=true;guardado=result.texto||"";
    error.textContent=result.soloOrganizacion?"Organización guardada. Volvé a abrir el operativo para continuar.":"Movimiento guardado. Podés volver a abrir WhatsApp.";
    if(guardado){reintentar.hidden=false;reintentar.disabled=false;window.dispatchEvent(new CustomEvent("informesgp:envio-whatsapp-ok",{detail:{modo:"MOVIMIENTOS",textoFinal:guardado}}));abrirWhatsappAppDirectamente(guardado);}
