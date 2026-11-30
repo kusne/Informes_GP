@@ -288,7 +288,7 @@
       ]
     },
     "backend/dominio/finaliza/recursos-finaliza.js": {
-      "sha": "f85c9ff0fa0bb20a5d4a77df6a412419162b145a",
+      "sha": "dc648df4a99de76a61629a9b21cf7d4e6b17e309",
       "alcance": [
         "finalizado",
         "presencia-activa"
@@ -457,7 +457,7 @@
       ]
     },
     "backend/dominio/inicia/revision-inicio.js": {
-      "sha": "be4f7da45b04e43bfa539c60b56a64b031f254c4",
+      "sha": "da82415b59224279268c28eb7d2d1657c877665c",
       "alcance": [
         "inicio",
         "presencia-activa"
@@ -514,7 +514,7 @@
       ]
     },
     "backend/dominio/movimientos/unificado/informe.js": {
-      "sha": "46101e3528e56e62e5f06e489ce9ca5ebdc0f605",
+      "sha": "f928bfb5d2a29a9610f8f5dfafef01bf1a0c94f8",
       "alcance": [
         "relevo",
         "acople",
@@ -1395,7 +1395,7 @@
       ]
     },
     "frontend/pantallas/inicia/revision-inicio.js": {
-      "sha": "b094177134fd576a37259b6a313cb95e4da0a8ae",
+      "sha": "dd5ff06ef846c8bdd4cbbb92a9c2fcfc52ee343f",
       "alcance": [
         "inicio",
         "presencia-activa"
@@ -1654,7 +1654,7 @@
       ]
     },
     "frontend/pantallas/movimientos/movimientos-unificados.js": {
-      "sha": "2ab41b6b1f255e34b992e7a52f619bdc8a352b2e",
+      "sha": "37b4e677ca474749475b283922a2f515e33ba6ed",
       "alcance": [
         "relevo",
         "acople",
