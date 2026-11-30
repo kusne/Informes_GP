@@ -25,3 +25,17 @@ jobs:
           BASE_REF: origin/main
           PR_BODY: ${{ github.event.pull_request.body }}
         run: node scripts/verificar-alcance-informes.cjs
+      - name: Blindaje literal de formatos de salida
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.sha }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          # Ejecutar el verificador de la base, no el que el PR pueda alterar.
+          # Excepción única de instalación inicial: todavía no existe en base.
+          if git cat-file -e "$BASE_REF:scripts/verificar-formatos-informes.cjs" 2>/dev/null; then
+            git show "$BASE_REF:scripts/verificar-formatos-informes.cjs" > "$RUNNER_TEMP/blindaje-formatos.cjs"
+            node "$RUNNER_TEMP/blindaje-formatos.cjs"
+          else
+            node scripts/verificar-formatos-informes.cjs
+          fi
