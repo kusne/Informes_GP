@@ -2,7 +2,7 @@ import { supabase, TABLAS_SUPABASE } from "./supabase-client.js";
 import { obtenerEstadoOperativoV2 } from "./operativos-estado-v2-repo.js";
 import { dotacionVigenteOperativo } from "./movimientos-recursos-repo.js";
 import { planificarTransferencias, validarAltasSinDuplicar, validarTransporteRetiro } from "../../dominio/compartido/recursos/transferencias-unificadas.js";
-import { construirInformeMovimientoUnificado } from "../../dominio/movimientos/unificado/informe.js";
+import { construirInformeMovimientoUnificado, tituloMovimientoUnificado } from "../../dominio/movimientos/unificado/informe.js";
 import { leerAsociacionesUnidades, planificarUnidades } from "../../dominio/compartido/recursos/unidades-movimientos.js";
 import { modoEnsayoActivo } from "../ensayo/modo-ensayo.js";
 export async function listarOperativosMovimiento(guardiaFecha){
@@ -19,7 +19,7 @@ export async function listarOperativosMovimiento(guardiaFecha){
  }
  return filas;
 }
-export async function guardarMovimientoUnificado({principal,secundario,altas,bajas,intervinientes,transferencias,transporte_retiro={},distribucion}={}){
+export async function guardarMovimientoUnificado({principal,secundario,altas,bajas,intervinientes,transferencias,transporte_retiro={},distribucion,tipo_informe_movimiento}={}){
  if(modoEnsayoActivo())throw Error("No se permite guardar movimientos en modo ensayo.");
  if(!supabase)throw Error("Sin conexión a Supabase.");
  const cargar=async ref=>{
@@ -44,6 +44,10 @@ export async function guardarMovimientoUnificado({principal,secundario,altas,baj
  }
  const plan=agrupado?.plan||planificarTransferencias({actual,otro,altas,bajas,intervinientes,transferencias});
  if(agrupado)transporte_retiro=agrupado.transporte;
+ if(tipo_informe_movimiento)plan.principal.tipo_informe_movimiento=tipo_informe_movimiento;
+ // Resolver el mismo tipo que se previsualiza y conservarlo en el evento.
+ plan.principal.tipo_informe_movimiento=tituloMovimientoUnificado(plan.principal);
+ if(plan.secundario)plan.secundario.tipo_informe_movimiento=tituloMovimientoUnificado(plan.secundario);
  if(!transporte_retiro||typeof transporte_retiro!=="object"||Array.isArray(transporte_retiro)||Object.keys(transporte_retiro).some(k=>!["principal","secundario"].includes(k)))throw Error("Transporte de retiro inválido.");
  plan.principal.transporte_retiro=validarTransporteRetiro(plan.principal,transporte_retiro.principal);
  if(plan.secundario)plan.secundario.transporte_retiro=validarTransporteRetiro(plan.secundario,transporte_retiro.secundario);

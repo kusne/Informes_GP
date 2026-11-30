@@ -15,7 +15,8 @@ export function construirTextoInicioBase(inicio) {
   lineas.push("");
 
   // Prefijo configurable únicamente para los movimientos de dotación. INICIA conserva su comportamiento.
-  const prefijo = ["RELEVO", "RELEVO PARCIAL", "RELEVO TOTAL", "ACOPLE", "RETIRO", "INTERCAMBIO DE MÓVILES", "INTERCAMBIO DE ELEMENTOS", "MOVIMIENTO DE RECURSOS"].includes(inicio.prefijoTitulo) ? inicio.prefijoTitulo : "MOVIMIENTO DE RECURSOS";
+  const prefijo = ["RELEVO", "RELEVO PARCIAL", "RELEVO TOTAL", "ACOPLE", "RETIRO", "INTERCAMBIO DE MÓVILES", "INTERCAMBIO DE ELEMENTOS"].includes(inicio.prefijoTitulo) ? inicio.prefijoTitulo : null;
+  if (!prefijo) throw Error("Tipo de informe institucional inválido.");
   const encabezado = prefijo === "RETIRO" ? "RETIRO DE" : prefijo;
   lineas.push(negrita(`${encabezado} ${resolverTituloOperativo(inicio, operativo)}`.trim()));
   lineas.push("");
@@ -26,7 +27,7 @@ export function construirTextoInicioBase(inicio) {
   lineas.push("");
 
   lineas.push(negrita("Personal Policial:"));
-  lineas.push(formatearPersonalSalida(formulario.personal) || "/");
+  lineas.push(formatearPersonalSalida(formulario.personal, prefijo) || "/");
   lineas.push("");
 
   lineas.push(`${negrita("Móviles:")} ${texto(formulario.moviles_motos) || "/"}`);
@@ -64,12 +65,12 @@ function resolverMotivoPresenciaActiva(formulario = {}) {
   return "";
 }
 
-function formatearPersonalSalida(valor) {
+function formatearPersonalSalida(valor, prefijo) {
   return texto(valor)
     .split(/\r?\n/)
     .map((linea) => linea.trim())
     .filter(Boolean)
-    .map((linea) => presentarPersonalOperativo(linea).valor)
+    .map((linea) => prefijo === "ACOPLE" && /^Subjefe BMZCN Inspector /i.test(linea) ? linea : presentarPersonalOperativo(linea).valor)
     .join("\n");
 }
 
