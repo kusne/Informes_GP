@@ -64,3 +64,12 @@ test("móvil interviniente puede transportar a un efectivo retirado sin incorpor
  assert.match(construirInformeMovimientoUnificado(m,op,"15:30"),/En el móvil N° 200 se retira Oficial A/);
  assert.deepEqual(m.vigente.moviles,["100"]);
 });
+
+test("intercambio conserva las seis líneas originales de equipos, incluidos códigos históricos",()=>{
+ const elementos="Escopetas: N° 650367\nHt: N° 08\nPda: 67/68\nImpresoras: N°5\nAlómetros: AREC-0127\nAlcoholímetros: ARLM-0536";
+ const actual={...a,elementos:{escopetas:["N°650367"],ht:["N°08"],pda:["67","68"],impresoras:["N°5"],alometros:["AREC-0127"],alcoholimetros:["ARLM-0536"]}};
+ const m=planificarTransferencias({actual,altas:{moviles:["10139"]},bajas:{moviles:["100"]}}).principal;
+ const salida=construirInformeMovimientoUnificado(m,{...op,elementos},"14:57");
+ assert.ok(salida.includes(elementos));
+ assert.deepEqual(m.vigente.elementos,actual.elementos);
+});

@@ -186,7 +186,9 @@ function aliasElemento(clave) {
 
 function filtrarContraCatalogo(valores, catalogo) {
   const mapa = new Map((catalogo || []).map((valor) => [claveComparacion(valor), valor]));
-  return unicos((valores || []).map((valor) => mapa.get(claveComparacion(valor))).filter(Boolean));
+  // El catálogo limita nuevas selecciones, no la dotación ya declarada.
+  // Mantener equipos históricos, inactivos o no catalogados en el operativo.
+  return unicos((valores || []).map((valor) => mapa.get(claveComparacion(valor)) || texto(valor)).filter(Boolean));
 }
 
 function encontrarCatalogo(valor, catalogo) {

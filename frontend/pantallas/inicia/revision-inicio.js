@@ -174,7 +174,7 @@ export async function iniciarRevisionInicio({host,operativoSeleccionado,esSelecc
 
     const accion = preparado.datos.accion;
     if (!confirm(accion === "CORRECCION"
-      ? "¿Confirmás el reenvío del INICIO RECTIFICADO?"
+      ? "¿Confirmás guardar y reenviar el INICIO con los datos corregidos?"
       : "¿Confirmás la ACTUALIZACIÓN DEL INICIO con las dependencias agregadas?")) return;
 
     // Se abre durante el gesto del usuario para no perder la activación del navegador.

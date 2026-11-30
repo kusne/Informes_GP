@@ -51,7 +51,7 @@ const inicio=()=>({
   }
 });
 
-test("INICIO RECTIFICADO conserva identidad, estado y datos precargados",()=>{
+test("INICIO corregido conserva identidad, estado, encabezado y datos precargados",()=>{
   const op=inicio();
   const base=obtenerDatosInicioParaRevision(op);
   assert.equal(base.formulario.moviles_motos,"10139");
@@ -59,7 +59,9 @@ test("INICIO RECTIFICADO conserva identidad, estado y datos precargados",()=>{
     operativo:op,accion:"CORRECCION",
     formulario:{...base.formulario,moviles_motos:"10140",observaciones:"Corrección de móvil."}
   });
-  assert.match(r.texto,/INICIO RECTIFICADO/);
+  assert.ok(r.texto.startsWith(textoInicioOriginal.split("*Móviles:*")[0]));
+  assert.doesNotMatch(r.texto,/INICIO RECTIFICADO/);
+  assert.equal(r.parche.datos.inicio_snapshot.texto_salida,r.texto);
   assert.match(r.texto,/10140/);
   assert.equal(r.parche.moviles_motos,"10140");
   assert.equal(r.parche.datos.inicio_snapshot.moviles_motos,"10140");
@@ -239,7 +241,8 @@ test("INICIO rectificado mantiene su última versión como base de la siguiente 
     formulario:{personal:"AGENTE MODIFICADO",moviles_motos:"20222",elementos:"Ht: N°3",observaciones:"Rectificado."}});
   const siguiente=prepararRevisionInicioOperativo({operativo:{...op,...correccion.parche},
     accion:"AMPLIACION",dependencias:[{nombre:"UFIV",personal:"Agente C",moviles:"10001"}]});
-  assert.match(siguiente.texto,/INICIO RECTIFICADO/);
+  assert.match(siguiente.texto,/\*Inicia Operativo Preventivo/);
+  assert.doesNotMatch(siguiente.texto,/INICIO RECTIFICADO/);
   assert.match(siguiente.texto,/\*Móviles:\* 20222/);
   assert.match(siguiente.texto,/Agente C/);
   assert.equal(siguiente.texto.match(/\*Personal UFIV:\*/g)?.length,1);
@@ -349,4 +352,17 @@ test("No toca bloques de otras dependencias, fecha, horario ni observaciones",()
   assert.match(revision.texto,/\*Observaciones:\*\nPara conocimiento superior/);
   assert.equal(revision.parche.personal,undefined);
   assert.equal(revision.parche.moviles_motos,undefined);
+});
+
+test("Cambiar solo el móvil conserva exactamente todo el documento y actualiza el snapshot de BMZCN",()=>{
+  const op=inicio();
+  const r=prepararRevisionInicioOperativo({operativo:op,accion:"CORRECCION",
+    formulario:{...obtenerDatosInicioParaRevision(op).formulario,moviles_motos:"12428"}});
+  assert.equal(r.texto,textoInicioOriginal.replace("*Móviles:* 10139","*Móviles:* 12428"));
+  assert.equal(r.parche.datos.inicio_snapshot.texto_salida,r.texto);
+  assert.equal(r.parche.datos.inicio_texto_actualizado,r.texto);
+  assert.equal(r.parche.personal,undefined);
+  assert.equal(r.parche.elementos,undefined);
+  assert.equal(r.parche.observaciones,undefined);
+  assert.equal(r.parche.datos.revision,1);
 });

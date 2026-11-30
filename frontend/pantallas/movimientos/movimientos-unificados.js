@@ -9,7 +9,7 @@ const agregar=(r,k,v)=>{if(k.startsWith("elementos.")){(r.elementos[k.slice(10)]
 const unir=(...listas)=>[...new Set(listas.flat().filter(x=>x!=null).map(x=>String(x).trim()).filter(Boolean))];
 export async function iniciarMovimientosUnificados({host,operativoSeleccionado}={}){
  if(!host||!operativoSeleccionado)return;
- host.innerHTML='<section class="contenedor-dinamico-card"><h2>MOVIMIENTOS</h2><p>Cargando dotación vigente…</p></section>';
+ host.innerHTML='<section class="contenedor-dinamico-card igp-movimientos"><h2>MOVIMIENTOS</h2><p>Cargando dotación vigente…</p></section>';
  const panel=host.firstElementChild;
  const a=await obtenerEstadoOperativoV2(operativoSeleccionado);
  if(!a||a.estado!=="EN_CURSO")throw Error("El operativo ya no está EN CURSO.");
@@ -20,7 +20,31 @@ export async function iniciarMovimientosUnificados({host,operativoSeleccionado}=
  const estados=new Map();
  const transporte=new Map();let firmaTransporte="";
  let b=null,otro=null,guardando=false,guardado="";
- panel.innerHTML='<h2>MOVIMIENTOS</h2><p>Los recursos vigentes permanecen por defecto. Marcá sólo los cambios reales. Los intervinientes no se incorporan a la dotación.</p><label>Otra patrulla / operativo (opcional) <select data-otro><option value="">Sin otro operativo registrado</option></select></label><p data-nota></p><div data-recursos></div><div data-transporte hidden></div><h3>Resultado previsto</h3><p data-clase aria-live="polite"></p><pre data-resumen style="white-space:pre-wrap;color:inherit;font:inherit"></pre><p data-error role="alert"></p><button type="button" data-enviar>Confirmar y enviar por WhatsApp</button><button type="button" data-reintentar hidden>Abrir WhatsApp</button>';
+ panel.innerHTML=`<style>
+.igp-movimientos{box-sizing:border-box;background:#202b39!important;color:#f1f5f9!important;border:1px solid #52647b;border-radius:16px;padding:16px!important;min-width:0;color-scheme:dark}
+.igp-movimientos h2,.igp-movimientos h3,.igp-movimientos p,.igp-movimientos label,.igp-movimientos span,.igp-movimientos summary{color:#f1f5f9!important;opacity:1!important}
+.igp-movimientos h2{font-size:22px;margin:0 0 10px}.igp-movimientos h3{font-size:17px;margin:16px 0 8px}
+.igp-movimientos p{font-size:14px;line-height:1.5;margin:8px 0 14px}
+.igp-movimientos select{display:block;box-sizing:border-box;width:100%!important;max-width:100%;min-width:0!important;min-height:46px;border:1px solid #8699b4!important;border-radius:9px!important;background:#f8fafc!important;color:#142b49!important;font-size:15px!important;font-weight:700!important;padding:10px!important;text-transform:none!important;color-scheme:light}
+.igp-movimientos option{color:#142b49;background:#f8fafc}
+.igp-movimientos [data-recursos]{display:grid;gap:12px;margin:16px 0}
+.igp-movimientos .mg-grupo{border:1px solid #51627a;background:#29394b;border-radius:12px;padding:10px;min-width:0}
+.igp-movimientos summary{cursor:pointer;font-weight:800;font-size:16px;padding:9px 3px;line-height:1.4}
+.igp-movimientos .mg-disponibles{border-top:1px solid #52647b;margin-top:8px;padding-top:4px}
+.igp-movimientos .mg-disponibles summary{font-size:14px;color:#c5d9f1!important}
+.igp-movimientos .mg-fila{display:grid!important;grid-template-columns:minmax(0,1fr);align-items:start!important;gap:7px!important;padding:10px;background:#192635;border:1px solid #52647b;border-radius:9px;margin:7px 0!important;font-size:15px;line-height:1.35}
+.igp-movimientos .mg-fila span{display:block;overflow-wrap:anywhere;font-weight:650}
+.igp-movimientos .mg-fila[data-vigente="1"]{border-left:4px solid #72c9a4}
+.igp-movimientos .mg-fila[data-cambio="1"]{border-left:4px solid #fbbf24;background:#344458}
+.igp-movimientos .mg-estado{font-size:12px;display:block;font-weight:500;color:#b8d1e6!important;margin-top:3px}
+.igp-movimientos [data-resumen]{background:#142131;border:1px solid #52647b;border-radius:10px;padding:12px;color:#f1f5f9!important;overflow-wrap:anywhere;line-height:1.5}
+.igp-movimientos [data-error]{font-weight:700;color:#fde68a!important}
+.igp-movimientos button{width:100%;min-height:48px;background:#1763ae!important;color:white!important;border:1px solid #86b6e4;border-radius:10px;padding:12px;font-weight:800}
+.igp-movimientos button:disabled{opacity:.58}
+.igp-movimientos [hidden]{display:none!important}
+.igp-movimientos select:focus-visible,.igp-movimientos summary:focus-visible,.igp-movimientos button:focus-visible{outline:3px solid #90c8ff;outline-offset:2px}
+@media(min-width:560px){.igp-movimientos .mg-fila{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center!important}}
+</style><h2>MOVIMIENTOS</h2><p>Los recursos vigentes permanecen por defecto. Marcá sólo los cambios reales. Los intervinientes no se incorporan a la dotación.</p><label>Otra patrulla / operativo (opcional) <select data-otro><option value="">Sin otro operativo registrado</option></select></label><p data-nota></p><div data-recursos></div><div data-transporte hidden></div><h3>Resultado previsto</h3><p data-clase aria-live="polite"></p><pre data-resumen style="white-space:pre-wrap;color:inherit;font:inherit"></pre><p data-error role="alert"></p><button type="button" data-enviar>Confirmar y enviar por WhatsApp</button><button type="button" data-reintentar hidden>Abrir WhatsApp</button>`;
  const q=s=>panel.querySelector(s),selector=q("[data-otro]"),area=q("[data-recursos]"),boton=q("[data-enviar]"),error=q("[data-error]");
  for(const r of otros){
   const op=document.createElement("option");op.value=r.id;op.textContent=[r.tipo_nombre||r.tipo_operativo,r.lugar,r.hora_inicio,r.guardia_fecha].filter(Boolean).join(" · ");selector.append(op);
@@ -90,19 +114,27 @@ export async function iniciarMovimientosUnificados({host,operativoSeleccionado}=
   for(const k of Object.keys(otro?.elementos||{}))if(!gruposVista.some(g=>g[0]==="elementos."+k))gruposVista.push(["elementos."+k,k,[]]);
   for(const [k,nombre,disponibles] of gruposVista){
    const vigentes=lista(actual,k).map(String),externos=lista(otro,k).map(String);
-   const detalle=document.createElement("details");detalle.open=vigentes.length>0;
-   const titulo=document.createElement("summary");titulo.textContent=nombre+" ("+vigentes.length+" vigentes)";detalle.append(titulo);
-   for(const v of unir(vigentes,externos,disponibles)){
+   const detalle=document.createElement("details");detalle.className="mg-grupo";detalle.open=vigentes.length>0;
+   const titulo=document.createElement("summary");titulo.textContent=nombre+" · "+vigentes.length+" vigentes";detalle.append(titulo);
+   const adicionales=document.createElement("details");adicionales.className="mg-disponibles";
+   const encabezado=document.createElement("summary");
+   const disponiblesOrdenados=unir(externos,disponibles).filter(v=>!vigentes.includes(v));
+   encabezado.textContent="Agregar o indicar intervención · "+disponiblesOrdenados.length;
+   adicionales.append(encabezado);
+   for(const v of [...vigentes,...disponiblesOrdenados]){
     const vigente=vigentes.includes(v),deOtro=externos.includes(v);
-    const fila=document.createElement("label");fila.style.display="flex";fila.style.justifyContent="space-between";fila.style.gap="8px";fila.style.alignItems="center";fila.style.margin="6px 0";
-    const texto=document.createElement("span");texto.textContent=v+(vigente?" · vigente":deOtro?" · otra patrulla":"");fila.append(texto);
+    const fila=document.createElement("label");fila.className="mg-fila";fila.dataset.vigente=vigente?"1":"0";
+    const texto=document.createElement("span");texto.textContent=v;
+    const estado=document.createElement("small");estado.className="mg-estado";estado.textContent=vigente?"Dotación vigente":deOtro?"Otra patrulla":"Disponible para selección";
+    texto.append(estado);fila.append(texto);
     const select=document.createElement("select"),opts=vigente?[["","Permanece"],["baja","Se retira"],...(b?[["transferir","Pasa a la otra patrulla"]]:[])]:[["","No interviene"],["alta",deOtro?"Se transfiere a este operativo":"Se incorpora"],["interviene","Interviene sin permanecer"]];
     for(const [value,label] of opts){const op=document.createElement("option");op.value=value;op.textContent=label;select.append(op);}
     select.setAttribute("aria-label",nombre+" "+v);
     const key=JSON.stringify([k,v]);estados.set(key,{k,v,accion:""});
-    select.addEventListener("change",()=>{estados.get(key).accion=select.value;error.textContent="";mostrar();});
-    fila.append(select);detalle.append(fila);
+    select.addEventListener("change",()=>{estados.get(key).accion=select.value;fila.dataset.cambio=select.value?"1":"0";error.textContent="";mostrar();});
+    fila.append(select);(vigente?detalle:adicionales).append(fila);
    }
+   if(disponiblesOrdenados.length)detalle.append(adicionales);
    area.append(detalle);
   }
   mostrar();

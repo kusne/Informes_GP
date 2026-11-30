@@ -1,5 +1,5 @@
 // Rectificación y ampliación de un INICIO ya enviado. Nunca crea otro operativo.
-import { construirTextoInicioBase } from "./inicio-salida-texto-base.js";
+import { presentarPersonalOperativo } from "../compartido/recursos/catalogo-recursos-operativos.js";
 import { resolverRecursosInicioParaFinaliza } from "../finaliza/recursos-finaliza.js";
 
 const TIPO_CORRECCION = "CORRECCION";
@@ -83,21 +83,55 @@ function anexarBloquesDependencias(dependencias = []) {
   ].join("\n")).join("\n\n");
 }
 
-function construirTextoCorreccion(op, snapshot, dependencias) {
-  const base = construirTextoInicioBase({
-    operativo: op,
-    guardia_fecha: op.guardia_fecha,
-    fecha: op.fecha_evento || new Date().toISOString(),
-    fecha_operativo: snapshot.fecha_operativo || op.guardia_fecha,
-    hora_inicio: op.hora_inicio,
-    hora_fin: op.hora_fin,
-    lugar: op.lugar,
-    tipo_operativo: op.tipo_operativo,
-    formulario: snapshot
-  });
-  const rectificado = base.replace("*Inicia ", "*INICIO RECTIFICADO ");
-  const bloques = anexarBloquesDependencias(dependencias);
-  return bloques ? rectificado + "\n\n" + bloques : rectificado;
+// Rectificar el documento guardado, no regenerarlo desde una plantilla.
+// Se conservan los encabezados, separadores, dependencias y los campos no editados.
+function construirTextoCorreccion(original, anterior, siguiente) {
+  let salida = String(original ?? "");
+  if (!salida.trim()) throw Error("No se encontró el texto original del INICIO.");
+  // Compatibilidad únicamente con el rótulo incorrecto de versiones anteriores.
+  salida = salida.replace(/^([ \t]*\*)INICIO RECTIFICADO(?=[ \t])/m, "$1Inicia");
+  const salto = salida.includes("\r\n") ? "\r\n" : "\n";
+  function modificarBloque(clave, inicio, limite, presentar = x => x) {
+    if (anterior[clave] === siguiente[clave]) return;
+    const cabecera = inicio.exec(salida);
+    if (!cabecera) throw Error("No se encontró el bloque original de " + clave + ".");
+    const desde = cabecera.index + cabecera[0].length;
+    const resto = salida.slice(desde);
+    const fin = limite ? limite.exec(resto) : null;
+    if (limite && !fin) throw Error("No se pudo delimitar el bloque original de " + clave + ".");
+    const cuerpo = fin ? resto.slice(0, fin.index) : resto;
+    const separador = cuerpo.match(/(?:\r?\n[ \t]*)+$/)?.[0] || "";
+    const valorOriginal = cuerpo.slice(0, cuerpo.length - separador.length);
+    const viejas = String(anterior[clave] || "").split(/\r?\n/);
+    const nuevas = String(siguiente[clave] || "").split(/\r?\n/);
+    const impresas = valorOriginal.split(/\r?\n/);
+    // Cuando hay correspondencia inequívoca, mantener incluso la escritura
+    // literal de los renglones que el usuario no cambió.
+    let valor = nuevas.map((linea, i) => {
+      if (linea && viejas.length === impresas.length && viejas[i] === linea)
+        return impresas[i];
+      return presentar(linea);
+    }).join(salto);
+    if (!valor.trim()) valor = clave === "observaciones" ? "Sin novedad" : "/";
+    if (clave === "observaciones" && anterior.observaciones &&
+        valorOriginal.startsWith(anterior.observaciones) &&
+        valorOriginal.length > anterior.observaciones.length) {
+      // Presencia activa u otra leyenda automática que no integra el campo manual.
+      valor += valorOriginal.slice(anterior.observaciones.length);
+    }
+    salida = salida.slice(0, desde) + valor + separador + (fin ? resto.slice(fin.index) : "");
+  }
+  modificarBloque("personal", /^[ \t]*\*Personal Policial:\*[ \t]*\r?\n/im,
+    /^[ \t]*\*M[oó]viles:\*/im, x => presentarPersonalOperativo(x).valor);
+  if (anterior.moviles_motos !== siguiente.moviles_motos) {
+    const rx = /^([ \t]*\*M[oó]viles:\*[ \t]*)[^\r\n]*/im;
+    if (!rx.test(salida)) throw Error("No se encontró el bloque Móviles original.");
+    salida = salida.replace(rx, (_, prefijo) => prefijo + siguiente.moviles_motos);
+  }
+  modificarBloque("elementos", /^[ \t]*\*Elementos:\*[ \t]*\r?\n/im,
+    /^[ \t]*\*Observaciones:\*/im);
+  modificarBloque("observaciones", /^[ \t]*\*Observaciones:\*[ \t]*\r?\n/im, null);
+  return salida;
 }
 
 // Una actualización de INICIO NO es un parte distinto: usa el texto íntegro
@@ -304,13 +338,13 @@ export function prepararRevisionInicioOperativo({
   const actualizadas = combinarDependencias(antiguas, nuevas);
 
 
-  const baseOriginal = accion === TIPO_CORRECCION
-    ? construirTextoCorreccion(operativo, siguiente, [])
-    : resolverTextoBaseGuardado(operativo, datosPrevios, antiguas);
+  const baseOriginal = resolverTextoBaseGuardado(operativo, datosPrevios, antiguas);
   const baseActualizada = accion === TIPO_CORRECCION
-    ? baseOriginal : retirarBloquesDependenciaRepetidos(baseOriginal, actualizadas);
+    ? construirTextoCorreccion(baseOriginal, anterior, siguiente)
+    : retirarBloquesDependenciaRepetidos(baseOriginal, actualizadas);
+  const textoActual = datosPrevios.inicio_texto_actualizado || operativo.texto_salida || baseOriginal;
   const textoSalida = accion === TIPO_CORRECCION
-    ? construirTextoCorreccion(operativo, siguiente, actualizadas)
+    ? construirTextoCorreccion(textoActual, anterior, siguiente)
     : insertarDependenciasEnInicio(baseActualizada, actualizadas);
   // Una reimpresión correctiva puede quitar un bloque redundante preexistente
   // aun cuando la dependencia ya figure en los datos del operativo.
@@ -322,7 +356,13 @@ export function prepararRevisionInicioOperativo({
     ? datosPrevios.movimientos_recursos : [];
   const datos = {
     ...datosPrevios,
-    inicio_snapshot: siguiente,
+    // BMZCN Desktop y las reversiones leen también inicio_snapshot.texto_salida.
+    // Guardar la misma versión en todas las representaciones; no tocar fecha_evento ni ID.
+    inicio_snapshot: { ...siguiente, texto_salida: textoSalida },
+    revision: Math.max(0, Number(datosPrevios.revision) || 0) + 1,
+    fuente_ultima_actualizacion: "APP",
+    actualizado_desde: "INFORMES_GP",
+    actualizado_en: fecha,
     inicio_texto_base: baseActualizada,
     inicio_texto_actualizado: textoSalida,
     dependencias_agregadas: actualizadas,
@@ -350,10 +390,9 @@ export function prepararRevisionInicioOperativo({
 
   const parche = {datos};
   if (accion === TIPO_CORRECCION) {
-    parche.personal = siguiente.personal;
-    parche.moviles_motos = siguiente.moviles_motos;
-    parche.elementos = siguiente.elementos;
-    parche.observaciones = siguiente.observaciones;
+    // No reescribir columnas no editadas; pueden contener diferencias históricas.
+    for (const clave of ["personal", "moviles_motos", "elementos", "observaciones"])
+      if (siguiente[clave] !== anterior[clave]) parche[clave] = siguiente[clave];
   }
   // La última versión íntegra del INICIO debe seguir accesible desde la misma
   // fila, incluso después de actualizaciones sucesivas o reversiones.
