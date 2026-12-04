@@ -8,39 +8,45 @@ const nombre={personal:"personal policial",movilidad:"móviles",elementos:"eleme
 // El cálculo de recursos y el encabezado institucional son contratos distintos.
 // Un acople puede incluir la salida de la dotación anterior. No publicar jamás
 // una etiqueta técnica ("MOVIMIENTO COMBINADO"/"MOVIMIENTO DE RECURSOS").
+// Los nombres de pantalla no son títulos institucionales. Los títulos antiguos
+// se aceptan sólo como alias de entrada para no romper eventos anteriores.
+const ALIAS_TITULO={"RELEVO TOTAL":"RELEVO","RELEVO PARCIAL":"Cambio de Personal","INTERCAMBIO DE MÓVILES":"Cambio de Móvil","INTERCAMBIO DE ELEMENTOS":"Cambios de Elementos"};
+const hayRecursos=r=>(r?.personal||[]).length||movilidad(r).length||Object.values(r?.elementos||{}).some(v=>v.length);
 export function tiposInformeMovimiento(m){
  const cs=m.clasificaciones||[],altas=m.incorporados||{},bajas=m.retirados||{};
- const hay=r=>(r.personal||[]).length||movilidad(r).length||Object.values(r.elementos||{}).some(v=>v.length);
  const tipos=[];
- if(hay(altas))tipos.push("ACOPLE");
- if(hay(bajas))tipos.push("RETIRO");
- for(const c of cs){
-  if(c.tipo==="RELEVO")tipos.push("RELEVO "+c.alcance);
-  if(c.tipo==="INTERCAMBIO")tipos.push(c.recurso==="movilidad"?"INTERCAMBIO DE MÓVILES":"INTERCAMBIO DE ELEMENTOS");
- }
- // RETIRO no debe ocultar altas; ACOPLE admite retiros según el modelo aprobado.
- return [...new Set(tipos)].filter(t=>t!=="RETIRO"||!hay(altas));
+ if(hayRecursos(altas))tipos.push("ACOPLE");
+ if(hayRecursos(bajas)&&!hayRecursos(altas))tipos.push("RETIRO");
+ if(cs.some(c=>c.recurso==="personal"&&c.tipo==="RELEVO"))tipos.push("Cambio de Personal");
+ if(cs.some(c=>c.recurso==="movilidad"&&c.tipo==="INTERCAMBIO"))tipos.push("Cambio de Móvil");
+ if(cs.some(c=>c.recurso==="elementos"&&c.tipo==="INTERCAMBIO"))tipos.push("Cambios de Elementos");
+ if(altas.personal?.length&&bajas.personal?.length&&((movilidad(altas).length&&movilidad(bajas).length)||(!movilidad(m.anterior).length&&!movilidad(altas).length)))tipos.push("RELEVO");
+ return [...new Set(tipos)];
 }
 export function tituloMovimientoUnificado(m){
  const cs=m.clasificaciones||[],permitidos=tiposInformeMovimiento(m);
  if(m.tipo_informe_movimiento){
-  if(!permitidos.includes(m.tipo_informe_movimiento))throw Error("El tipo de informe elegido no corresponde a los recursos modificados.");
-  return m.tipo_informe_movimiento;
+  let titulo=ALIAS_TITULO[m.tipo_informe_movimiento]||m.tipo_informe_movimiento;
+  if(titulo==="RELEVO"&&!permitidos.includes(titulo)&&m.tipo_informe_movimiento==="RELEVO TOTAL")titulo="Cambio de Personal";
+  if(!permitidos.includes(titulo))throw Error("El tipo de informe elegido no corresponde a los recursos modificados.");
+  return titulo;
  }
  if(m.modo==="ACOPLE"||m.modo==="RETIRO")return m.modo;
- if(cs.length===1&&cs[0].tipo==="RELEVO")return "RELEVO "+cs[0].alcance;
- if(cs.length===1&&cs[0].tipo==="INTERCAMBIO")return cs[0].recurso==="movilidad"?"INTERCAMBIO DE MÓVILES":"INTERCAMBIO DE ELEMENTOS";
- // Incorporación conjunta de personal y unidad, aunque se retire otra unidad:
- // el ejemplo institucional del 30/11/2026 es un ACOPLE, no un relevo genérico.
+ if(cs.length===1&&cs[0].tipo==="RELEVO")return "Cambio de Personal";
+ if(cs.length===1&&cs[0].tipo==="INTERCAMBIO")return cs[0].recurso==="movilidad"?"Cambio de Móvil":"Cambios de Elementos";
+ // Conservar el ACOPLE mixto expresamente aprobado; el relevo total guiado
+ // especifica RELEVO y nunca depende de esta heurística histórica.
  if(m.incorporados?.personal?.length&&movilidad(m.incorporados).length)return "ACOPLE";
- const intercambio=cs.find(c=>c.tipo==="INTERCAMBIO"&&c.recurso==="movilidad");
- if(intercambio)return "INTERCAMBIO DE MÓVILES";
- const relevo=cs.find(c=>c.tipo==="RELEVO");
- if(relevo)return "RELEVO "+relevo.alcance;
- if(cs.some(c=>c.tipo==="INTERCAMBIO"))return "INTERCAMBIO DE ELEMENTOS";
- if(permitidos.includes("ACOPLE"))return "ACOPLE";
- if(permitidos.includes("RETIRO"))return "RETIRO";
+ for(const titulo of ["Cambio de Móvil","Cambio de Personal","Cambios de Elementos","ACOPLE","RETIRO"])if(permitidos.includes(titulo))return titulo;
  throw Error("No se puede determinar un tipo de informe institucional.");
+}
+export function titulosModalidadMovimiento(m,modalidad){
+ const tipos=tiposInformeMovimiento(m),altas=hayRecursos(m.incorporados),bajas=hayRecursos(m.retirados);
+ if(modalidad==="total")return altas&&bajas&&tipos.includes("RELEVO")?["RELEVO"]:[];
+ if(modalidad==="parcial")return altas&&bajas&&(m.clasificaciones||[]).every(c=>["RELEVO","INTERCAMBIO"].includes(c.tipo))?tipos.filter(t=>t.startsWith("Cambio")):[];
+ if(modalidad==="acople")return altas&&!bajas?["ACOPLE"]:[];
+ if(modalidad==="retiro")return bajas&&!altas?["RETIRO"]:[];
+ return tipos;
 }
 const enumerar=a=>a.length<=1?(a[0]||""):a.slice(0,-1).join(", ")+" y "+a.at(-1);
 const equiposPresentados=r=>Object.entries(r?.elementos||{}).flatMap(([k,v])=>{

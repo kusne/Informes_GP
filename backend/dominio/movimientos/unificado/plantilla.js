@@ -15,9 +15,9 @@ export function construirTextoInicioBase(inicio) {
   lineas.push("");
 
   // Prefijo configurable únicamente para los movimientos de dotación. INICIA conserva su comportamiento.
-  const prefijo = ["RELEVO", "RELEVO PARCIAL", "RELEVO TOTAL", "ACOPLE", "RETIRO", "INTERCAMBIO DE MÓVILES", "INTERCAMBIO DE ELEMENTOS"].includes(inicio.prefijoTitulo) ? inicio.prefijoTitulo : null;
+  const prefijo = ["RELEVO", "ACOPLE", "RETIRO", "Cambio de Móvil", "Cambio de Personal", "Cambios de Elementos"].includes(inicio.prefijoTitulo) ? inicio.prefijoTitulo : null;
   if (!prefijo) throw Error("Tipo de informe institucional inválido.");
-  const encabezado = prefijo === "RETIRO" ? "RETIRO DE" : prefijo;
+  const encabezado = prefijo;
   lineas.push(negrita(`${encabezado} ${resolverTituloOperativo(inicio, operativo)}`.trim()));
   lineas.push("");
 

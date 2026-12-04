@@ -14,7 +14,7 @@ test("intercambio de dos móviles preserva personal y equipos de cada patrulla",
  assert.deepEqual(p.principal.vigente.elementos,a.elementos);
  assert.doesNotThrow(()=>validarAltasSinDuplicar([p.principal,p.secundario],[]));
  const texto=construirInformeMovimientoUnificado(p.principal,op,"15:30");
- assert.match(texto,/INTERCAMBIO DE MÓVILES/);
+ assert.match(texto,/Cambio de Móvil/);
  assert.match(texto,/Siendo las 15:30 hs se realiza intercambio de móviles/);
  assert.match(texto,/N° 100/);assert.match(texto,/N° 200/);assert.match(texto,/\*Móviles:\* 200/);assert.match(texto,/1000\/26/);
 });
@@ -88,7 +88,32 @@ test("ACOPLE institucional: entra personal y móvil y sale otra unidad, sin enca
 test("selección explícita de tipo institucional válida y rechazo del genérico",()=>{
  const m=planificarTransferencias({actual:a,altas:{personal:["Oficial C"],moviles:["200"]},bajas:{personal:["Oficial A"],moviles:["100"]}}).principal;
  m.tipo_informe_movimiento="INTERCAMBIO DE MÓVILES";
- assert.match(construirInformeMovimientoUnificado(m,op,"15:30"),/\*INTERCAMBIO DE MÓVILES/);
+ assert.match(construirInformeMovimientoUnificado(m,op,"15:30"),/\*Cambio de Móvil/);
  m.tipo_informe_movimiento="MOVIMIENTO DE RECURSOS";
  assert.throws(()=>construirInformeMovimientoUnificado(m,op,"15:30"),/tipo de informe elegido/);
+});
+
+test("títulos institucionales independientes del selector de movimientos",async()=>{
+ const {tituloMovimientoUnificado,titulosModalidadMovimiento}=await import("../backend/dominio/movimientos/unificado/informe.js");
+ const m=planificarTransferencias({actual:a,altas:{personal:["Oficial C"],moviles:["200"]},bajas:{personal:["Oficial A"],moviles:["100"]}}).principal;
+ assert.deepEqual(titulosModalidadMovimiento(m,"total"),["RELEVO"]);
+ m.tipo_informe_movimiento="RELEVO";
+ assert.equal(tituloMovimientoUnificado(m),"RELEVO");
+ assert.match(construirInformeMovimientoUnificado(m,op,"15:30"),/\*RELEVO OCV/);
+ const p=planificarTransferencias({actual:a,altas:{personal:["Oficial C"]},bajas:{personal:["Oficial A"]}}).principal;
+ assert.equal(tituloMovimientoUnificado(p),"Cambio de Personal");
+ assert.deepEqual(titulosModalidadMovimiento(p,"parcial"),["Cambio de Personal"]);
+ const alta=planificarTransferencias({actual:a,altas:{personal:["Oficial C"]}}).principal;
+ assert.deepEqual(titulosModalidadMovimiento(alta,"acople"),["ACOPLE"]);
+ assert.deepEqual(alta.vigente.moviles,a.moviles);
+ const retiro=planificarTransferencias({actual:a,bajas:{personal:["Oficial A"]}}).principal;
+ assert.deepEqual(titulosModalidadMovimiento(retiro,"retiro"),["RETIRO"]);
+ assert.deepEqual(retiro.vigente.moviles,a.moviles);
+ assert.deepEqual(titulosModalidadMovimiento(alta,"parcial"),[]);
+});
+
+test("relevo parcial exige un reemplazo del mismo tipo",async()=>{
+ const {titulosModalidadMovimiento}=await import("../backend/dominio/movimientos/unificado/informe.js");
+ const m=planificarTransferencias({actual:a,altas:{personal:["Oficial C"],elementos:{ht:["02"]}},bajas:{personal:["Oficial A"]}}).principal;
+ assert.deepEqual(titulosModalidadMovimiento(m,"parcial"),[]);
 });
