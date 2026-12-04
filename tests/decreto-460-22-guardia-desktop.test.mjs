@@ -89,7 +89,7 @@ test("460/22 prioriza la guardia anterior no cerrada según Desktop", () => {
   ]);
   assert.equal(guardia.guardiaFecha, "2026-11-16");
 });
-test("460/22 queda encapsulado: selector sin etiqueta, juzgado Rincón y actualización del cierre", () => {
+test("460/22 queda encapsulado: selector sin etiqueta, juzgado explícito y actualización del cierre", () => {
   const interfaz = readFileSync(new URL("../frontend/pantallas/informes/informes.js", import.meta.url),"utf8");
   const html = readFileSync(new URL("../frontend/pantallas/informes/modelos/decreto-460-22/decreto-460-22.html", import.meta.url),"utf8");
   const script = readFileSync(new URL("../frontend/pantallas/informes/modelos/decreto-460-22/decreto-460-22.js", import.meta.url),"utf8");
@@ -98,7 +98,8 @@ test("460/22 queda encapsulado: selector sin etiqueta, juzgado Rincón y actuali
   assert.match(interfaz, /setInterval\(\(\) => void refrescar\(\), 15000\)/);
   assert.match(interfaz, /actualizarOperativoInformeEspecial\(\{ form, operativoSeleccionado: null \}\)/);
   assert.match(script, /lugar\.readOnly = false/);
-  assert.match(html, /<option value="RINCON" selected>RINCÓN<\/option>/);
+  assert.match(html, /<option value="" selected>Seleccioná el juzgado<\/option>/);
+  assert.doesNotMatch(html, /<option value="RINCON" selected>/);
   assert.match(sql, /enable row level security/);
   assert.match(sql, /grant select .* to anon, authenticated/);
   assert.doesNotMatch(sql, /grant (?:insert|update|delete).* to anon/);

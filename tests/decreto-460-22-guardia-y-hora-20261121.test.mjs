@@ -138,6 +138,22 @@ test("460/22 precarga la hora, mantiene la edición y no autocompleta QTH en pat
 
 test("460/22 agrega exclusivamente al modelo el campo Hora editable", () => {
   const html=readFileSync(new URL("../frontend/pantallas/informes/modelos/decreto-460-22/decreto-460-22.html",import.meta.url),"utf8");
-  assert.match(html,/<input id="d460HoraInforme" name="hora" type="time"/);
+  assert.match(html,/<input id="d460HoraInforme" name="hora" type="text"/);
   assert.match(html,/name="lugar_procedimiento"/);
+});
+
+test("460/22 exige hora de 24h, juzgado explícito y destino independiente",async()=>{
+ const {validarModelo}=await import("../backend/dominio/informes/modelos/decreto-460-22/validaciones.js");
+ const i=informe("15:30");i.formulario.juzgado="";i.formulario.corralon_destino="";
+ let errores=[];validarModelo(i,errores);
+ assert.ok(errores.some(e=>/juzgado válido/.test(e)));assert.ok(errores.some(e=>/corralón/.test(e)));
+ i.formulario.juzgado="SANTA FE";i.formulario.corralon_destino="Santa Fe";i.formulario.hora="03:30 PM";
+ errores=[];validarModelo(i,errores);assert.ok(errores.some(e=>/24 horas/.test(e)));
+ i.formulario.hora="15:30";errores=[];validarModelo(i,errores);assert.deepEqual(errores,[]);
+ const texto=construirTextoInformeEspecial(i),p=mapearInformeEspecialParaSupabase({...i,texto});
+ assert.match(texto,/\*HORA:\* 15:30 Hs/);assert.equal(p.hora_informe,"15:30");assert.equal(p.datos.juzgado,"SANTA FE");
+});
+test("Hora automática del documento siempre usa Argentina aun en un entorno UTC",()=>{
+ const i=informe("");delete i.hora_informe;i.fecha="2026-12-04T18:30:00Z";
+ assert.match(construirTextoInformeEspecial(i),/\*HORA:\* 15:30 Hs/);
 });

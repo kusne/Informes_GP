@@ -21,6 +21,10 @@ function validarDecreto46022(informe, errores) {
   if (!texto(f.dominio)) errores.push("Debe completar dominio.");
   if (!texto(f.numero_acta)) errores.push("Debe completar el N.º de acta de infracción.");
   validarJuzgadoRetencion(f, errores, true);
+  // No aceptar horas inválidas en el formulario actual. Los documentos
+  // históricos sin este campo conservan su compatibilidad de lectura.
+  if (Object.hasOwn(f,"hora") && !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(texto(f.hora))) errores.push("Ingresá una hora válida de 24 horas (HH:MM).");
+  if (Object.hasOwn(f,"corralon_destino") && !texto(f.corralon_destino)) errores.push("Indicá el corralón de remisión real.");
 
   const codigos = extraerCodigosFalta(f.codigos_infraccion);
   if (!codigos.length) {
@@ -36,7 +40,7 @@ function validarDecreto46022(informe, errores) {
 
 function validarJuzgadoRetencion(f, errores, habilitado) {
   if (!habilitado) return;
-  const elegido = texto(f.juzgado || "RINCON").toLocaleUpperCase("es-AR");
+  const elegido = texto(f.juzgado).toLocaleUpperCase("es-AR");
   const opciones = ["SANTA FE", "RINCON", "RECREO", "SAUCE VIEJO", "SANTO TOME", "OTRO"];
   if (!opciones.includes(elegido)) {
     errores.push("Seleccione un juzgado válido.");

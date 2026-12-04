@@ -11,8 +11,8 @@
 
   <div class="bloque-formulario">
     <label for="d460HoraInforme">Hora del informe</label>
-    <input id="d460HoraInforme" name="hora" type="time" autocomplete="off" required>
-    <small>Hora actual sugerida. Podés editarla: la hora que figure aquí es la que se imprime y envía.</small>
+    <input id="d460HoraInforme" name="hora" type="text" inputmode="text" maxlength="5" pattern="(?:[01][0-9]|2[0-3]):[0-5][0-9]" placeholder="HH:MM" autocomplete="off" required>
+    <small>Hora argentina en formato de 24 horas (ej.: 15:30, no 03:30 PM). Podés editarla; se imprime exactamente la hora indicada.</small>
   </div>
 
   <div class="grilla-doble">
@@ -64,9 +64,10 @@
 
   <div class="bloque-formulario" id="d460JuzgadoWrap" data-juzgado-wrap>
     <label for="d460Juzgado">Juzgado</label>
-    <select id="d460Juzgado" name="juzgado">
+    <select id="d460Juzgado" name="juzgado" required>
+      <option value="" selected>Seleccioná el juzgado</option>
       <option value="SANTA FE">SANTA FE</option>
-      <option value="RINCON" selected>RINCÓN</option>
+      <option value="RINCON">RINCÓN</option>
       <option value="RECREO">RECREO</option>
       <option value="SAUCE VIEJO">SAUCE VIEJO</option>
       <option value="SANTO TOME">SANTO TOMÉ</option>
@@ -78,4 +79,9 @@
     </div>
   </div>
 
+  <div class="bloque-formulario">
+    <label for="d460Corralon">Localidad o denominación del corralón de remisión</label>
+    <input id="d460Corralon" name="corralon_destino" type="text" placeholder="Ej.: San José del Rincón" autocomplete="off" required>
+    <small>Indicá el destino real del rodado. Es independiente del juzgado seleccionado.</small>
+  </div>
 </section>
