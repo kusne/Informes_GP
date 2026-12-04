@@ -9,7 +9,7 @@
       ]
     },
     "api/movimientos-unificados-api.js": {
-      "sha": "be4c0c7088d2d5b71df8159b1a96626772361e3e",
+      "sha": "44c635a55fe7daa5e4670d76b8aaa0f0edcec599",
       "alcance": [
         "relevo",
         "acople",
@@ -514,7 +514,7 @@
       ]
     },
     "backend/dominio/movimientos/unificado/informe.js": {
-      "sha": "8e44ba69200ae9ec245f86c2846e819f63edc030",
+      "sha": "7f4e0fb02ff68ec5c0a031f51c055aa9483d51ca",
       "alcance": [
         "relevo",
         "acople",
@@ -522,7 +522,7 @@
       ]
     },
     "backend/dominio/movimientos/unificado/plantilla.js": {
-      "sha": "7e146e5253ebe6fa2b7224d89ad7c9ce2594fbf8",
+      "sha": "ada3e0c826dcf62981e0029f724b364f9ca3fd42",
       "alcance": [
         "relevo",
         "acople",
@@ -1654,7 +1654,7 @@
       ]
     },
     "frontend/pantallas/movimientos/movimientos-unificados.js": {
-      "sha": "50cfd77fdc7f3624a3a499b34abc463c77fe1d65",
+      "sha": "0f24105b40902dd600b48d1f961e4184371a2c74",
       "alcance": [
         "relevo",
         "acople",
