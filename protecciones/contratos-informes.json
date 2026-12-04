@@ -1654,7 +1654,7 @@
       ]
     },
     "frontend/pantallas/movimientos/movimientos-unificados.js": {
-      "sha": "7c84e4a3b2631f386189db5b136bf86dd5d4db6f",
+      "sha": "2356d3385883c19470e19ba8848f084fca12a3d6",
       "alcance": [
         "relevo",
         "acople",
@@ -1704,6 +1704,14 @@
     },
     "tests/movimientos-unificados-integracion.test.mjs": {
       "sha": "bc8a5f537f5d69cadc9ef3dd2538316acb4c0008",
+      "alcance": [
+        "relevo",
+        "acople",
+        "retiro"
+      ]
+    },
+    "tests/movimientos-interfaz-guiada.test.mjs": {
+      "sha": "40de35868e9532029f4b7c416f19db9aa6bd10d2",
       "alcance": [
         "relevo",
         "acople",
