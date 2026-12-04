@@ -36,6 +36,23 @@ export async function iniciarMovimientosUnificados({host,operativoSeleccionado}=
  const vista=crear("details","","mg-unidad"),textoPrevio=crear("pre");textoPrevio.style.whiteSpace="pre-wrap";textoPrevio.style.overflowWrap="anywhere";textoPrevio.dataset.resumen="";
  vista.append(crear("summary","Vista previa del informe para WhatsApp"),textoPrevio);vista.hidden=true;
  tipoInforme.addEventListener("change",()=>mostrar());
+ const actualVista=crear("details","","mg-unidad");actualVista.append(crear("summary","Ver dotación actual"));
+ for(const u of distribucion.unidades){
+  const fila=crear("div","","mg-recurso");fila.append(crear("strong",(u.tipo==="motos"?"Moto ":"Móvil ")+u.numero));
+  const asociados=asocA.filter(r=>r.unidad===u.numero);fila.append(crear("small",asociados.map(r=>r.valor).join(" · ")||"Sin asociación registrada"));actualVista.append(fila);
+ }
+ const libres=crear("div","","mg-recurso");libres.append(crear("strong","Personal y elementos sin móvil asociado"));
+ for(const r of distribucion.recursos.filter(r=>!asocA.some(a=>a.grupo===r.grupo&&a.valor===r.valor)))libres.append(crear("small",r.valor));
+ actualVista.append(libres);
+ const historial=crear("details","","mg-unidad");historial.append(crear("summary","Historial de movimientos"));
+ const eventos=Array.isArray(a.datos?.movimientos_recursos)?a.datos.movimientos_recursos:[];
+ if(!eventos.length)historial.append(crear("p","No hay movimientos registrados."));
+ for(const e of eventos){
+  const fecha=new Date(e.fecha_evento);
+  const hora=Number.isFinite(fecha.getTime())?new Intl.DateTimeFormat("es-AR",{timeZone:"America/Argentina/Buenos_Aires",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit",hour12:false}).format(fecha):"Fecha no registrada";
+  const fila=crear("details","","mg-recurso");fila.append(crear("summary",hora+" · "+(e.tipo_informe_movimiento||e.modo||"Movimiento")),crear("p",e.texto||"Sin texto registrado"));historial.append(fila);
+ }
+ panel.append(actualVista,historial);
  const resultado=crear("section","","mg-resultado-panel");resultado.append(crear("h3","Resultado previsto"),campoTipo,estado,resumen,vista,error,enviar,reintentar);resultado.hidden=true;panel.append(zona,resultado);
  const grupos=[["personal","Personal policial",unico([...(padron.personal||[]),...(catalogo.personal||[])])],...catalogo.elementos.map(g=>["elementos."+g.clave,g.etiqueta,g.items])];
  const nombre=k=>grupos.find(g=>g[0]===k)?.[1]||k.replace("elementos.","");
@@ -117,7 +134,7 @@ export async function iniciarMovimientosUnificados({host,operativoSeleccionado}=
   return c;
  }
  function agregarUnidad(){
-  const d=crear("section","","mg-unidad");d.append(crear("h3","Agregar unidad interviniente"));
+  const d=crear("section","","mg-unidad");d.append(crear("h3",avanzado?"Agregar unidad interviniente":"Incorporar móvil o moto"));
   const tipo=select([["moviles","Móvil"],["motos","Moto"]],"moviles","Tipo de unidad"),numero=select([],"","Unidad disponible");
   function actualizar(){
    const usados=new Set(distribucion.unidades.map(u=>u.numero));
@@ -164,7 +181,9 @@ export async function iniciarMovimientosUnificados({host,operativoSeleccionado}=
  const baja=r=>r.accion==="baja"||distribucion.unidades.some(u=>u.numero===r.unidad&&u.accion==="baja");
  function seleccionarBaja(r){
   const original=asocA.find(x=>x.grupo===r.grupo&&x.valor===r.valor)?.unidad||"";
-  if(r.accion==="baja"){r.accion="";r.unidad=original;}
+  const reemplazo=distribucion.unidades.find(u=>u.reemplaza===original);
+  const vigente=distribucion.unidades.find(u=>u.numero===original&&u.accion!=="baja");
+  if(r.accion==="baja"){r.accion="";r.unidad=reemplazo?.numero||vigente?.numero||"";}
   else{r.unidad="";r.accion="baja";}
   pintar();
  }
@@ -188,16 +207,20 @@ export async function iniciarMovimientosUnificados({host,operativoSeleccionado}=
    const nuevo=select([["","Elegí el móvil de reemplazo"],...disponibles],"","Móvil de reemplazo de "+u.numero);
    c.append(nuevo,btn("Cambiar móvil conservando personal y elementos",()=>{
     if(!nuevo.value)return;
-    const [tipo,numero]=nuevo.value.split("|");u.accion="baja";distribucion.unidades.push({tipo,numero,accion:"alta"});
+    const [tipo,numero]=nuevo.value.split("|");u.accion="baja";distribucion.unidades.push({tipo,numero,accion:"alta",reemplaza:u.numero});
     vinculados.forEach(r=>{r.unidad=numero;r.accion="";});pintar();
    }));
   }else{
    c.append(btn(u.accion==="baja"?"Deshacer selección":"Retirar dotación completa",()=>{
-    u.accion=u.accion==="baja"?"":"baja";pintar();
+    if(u.accion==="baja"){
+     u.accion="";
+     for(const r of distribucion.recursos.filter(r=>r.unidadRetirada===u.numero)){r.unidad=u.numero;delete r.unidadRetirada;}
+    }else u.accion="baja";
+    pintar();
    }));
    if(modalidad==="retiro"&&u.accion!=="baja")c.append(btn("Retirar sólo el móvil",()=>{
     if(!confirm("¿Retirar sólo el móvil y conservar su personal y elementos en el operativo, sin móvil asociado?"))return;
-    vinculados.forEach(r=>{r.unidad="";r.accion="";});u.accion="baja";pintar();
+    vinculados.forEach(r=>{r.unidad="";r.accion="";r.unidadRetirada=u.numero;});u.accion="baja";pintar();
    }));
   }
   return c;
@@ -232,7 +255,19 @@ export async function iniciarMovimientosUnificados({host,operativoSeleccionado}=
    zona.append(entradaRecurso());
    const nuevas=distribucion.unidades.filter(u=>origenU(u.numero)==="externo"),recursos=distribucion.recursos.filter(r=>origenR(r)==="externo");
    if(nuevas.length||recursos.length){
-    const c=bloque("Incorporaciones seleccionadas");nuevas.forEach(u=>c.append(crear("p",(u.tipo==="motos"?"Moto ":"Móvil ")+u.numero)));
+    const c=bloque("Incorporaciones seleccionadas");nuevas.forEach(u=>{
+     const fila=crear("div","","mg-recurso");fila.append(crear("strong",(u.tipo==="motos"?"Moto ":"Móvil ")+u.numero));
+     if(u.reemplaza)fila.append(crear("small","Reemplaza al móvil "+u.reemplaza));
+     fila.append(btn("Deshacer incorporación",()=>{
+      const anterior=distribucion.unidades.find(v=>v.numero===u.reemplaza);
+      if(anterior)anterior.accion="";
+      for(const r of distribucion.recursos.filter(r=>r.unidad===u.numero)){
+       const propia=origenR(r)==="principal";
+       r.unidad=propia&&anterior?anterior.numero:"";r.accion=propia?"":"alta";
+      }
+      distribucion.unidades=distribucion.unidades.filter(v=>v!==u);pintar();
+     }));c.append(fila);
+    });
     recursos.forEach(r=>{const fila=crear("div","","mg-recurso");fila.append(crear("strong",r.valor),crear("small",nombre(r.grupo)+(r.unidad?" · Móvil "+r.unidad:" · Sin móvil asociado")),btn("Quitar de la selección",()=>{distribucion.recursos=distribucion.recursos.filter(x=>x!==r);pintar();}));c.append(fila);});zona.append(c);
    }
   }

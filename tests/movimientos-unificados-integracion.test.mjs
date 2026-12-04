@@ -111,3 +111,9 @@ test("títulos institucionales independientes del selector de movimientos",async
  assert.deepEqual(retiro.vigente.moviles,a.moviles);
  assert.deepEqual(titulosModalidadMovimiento(alta,"parcial"),[]);
 });
+
+test("relevo parcial exige un reemplazo del mismo tipo",async()=>{
+ const {titulosModalidadMovimiento}=await import("../backend/dominio/movimientos/unificado/informe.js");
+ const m=planificarTransferencias({actual:a,altas:{personal:["Oficial C"],elementos:{ht:["02"]}},bajas:{personal:["Oficial A"]}}).principal;
+ assert.deepEqual(titulosModalidadMovimiento(m,"parcial"),[]);
+});

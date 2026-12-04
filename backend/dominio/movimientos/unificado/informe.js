@@ -43,7 +43,7 @@ export function tituloMovimientoUnificado(m){
 export function titulosModalidadMovimiento(m,modalidad){
  const tipos=tiposInformeMovimiento(m),altas=hayRecursos(m.incorporados),bajas=hayRecursos(m.retirados);
  if(modalidad==="total")return altas&&bajas&&tipos.includes("RELEVO")?["RELEVO"]:[];
- if(modalidad==="parcial")return altas&&bajas?tipos.filter(t=>t.startsWith("Cambio")):[];
+ if(modalidad==="parcial")return altas&&bajas&&(m.clasificaciones||[]).every(c=>["RELEVO","INTERCAMBIO"].includes(c.tipo))?tipos.filter(t=>t.startsWith("Cambio")):[];
  if(modalidad==="acople")return altas&&!bajas?["ACOPLE"]:[];
  if(modalidad==="retiro")return bajas&&!altas?["RETIRO"]:[];
  return tipos;
