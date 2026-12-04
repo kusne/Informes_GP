@@ -1654,7 +1654,7 @@
       ]
     },
     "frontend/pantallas/movimientos/movimientos-unificados.js": {
-      "sha": "2356d3385883c19470e19ba8848f084fca12a3d6",
+      "sha": "375d17bc3baee10facc2e1f2fc093de267a9c63f",
       "alcance": [
         "relevo",
         "acople",
@@ -1711,7 +1711,7 @@
       ]
     },
     "tests/movimientos-interfaz-guiada.test.mjs": {
-      "sha": "40de35868e9532029f4b7c416f19db9aa6bd10d2",
+      "sha": "66857066990b8c36d47a9d54224a775812c4a5b2",
       "alcance": [
         "relevo",
         "acople",

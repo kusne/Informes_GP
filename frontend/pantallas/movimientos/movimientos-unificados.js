@@ -180,7 +180,7 @@ export async function iniciarMovimientosUnificados({host,operativoSeleccionado}=
   if(guardando||terminado)return;
   if(modalidad===id&&!avanzado)return;
   if(modalidad&&JSON.stringify(distribucion)!==JSON.stringify(crearDistribucionUnidades(actual,otro,asocA,asocB))&&!confirm("¿Cambiar de movimiento y descartar la selección actual?"))return;
-  modalidad=id;avanzado=false;paso=id==="acople"?"entrada":"salida";categoria="moviles";grupoEquipo="";b=null;otro=null;asocB=[];selector.value="";tipoInforme.value="";
+  modalidad=id;avanzado=false;paso=id==="acople"?"entrada":"salida";categoria=id==="acople"||!actual.moviles.length&&!actual.motos.length?"personal":"moviles";grupoEquipo="";b=null;otro=null;asocB=[];selector.value="";tipoInforme.value="";
   distribucion=crearDistribucionUnidades(actual,null,asocA,[]);pintar();
  }
  const restablecer=()=>{distribucion=crearDistribucionUnidades(actual,otro,asocA,asocB);tipoInforme.value="";paso=modalidad==="acople"?"entrada":"salida";pintar();};
