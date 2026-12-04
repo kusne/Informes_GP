@@ -18,18 +18,19 @@ export async function iniciarMovimientosUnificados({host,operativoSeleccionado}=
  if(!panel.isConnected)return;
  const actual=dotacionVigenteOperativo(a),catalogo=obtenerCatalogoRecursosOperativos(),asocA=leerAsociacionesUnidades(a,actual);
  const otros=activos.filter(r=>r.id!==a.id&&r.estado==="EN_CURSO");
- let b=null,otro=null,asocB=[],distribucion=crearDistribucionUnidades(actual),guardando=false,guardado="",terminado=false,modalidad="",avanzado=false;
- const estilos=crear("style");estilos.textContent=CSS_UNIDADES+CSS_GUIA;panel.replaceChildren(estilos,crear("h2","MOVIMIENTOS"),
-  crear("p","Elegí qué situación necesitás informar. La dotación que no modifiques permanece afectada al operativo."));
+ let b=null,otro=null,asocB=[],distribucion=crearDistribucionUnidades(actual),guardando=false,guardado="",terminado=false,modalidad="",avanzado=false,paso="menu",categoria="moviles",grupoEquipo="";
+ const estilos=crear("style");estilos.textContent=CSS_UNIDADES+CSS_GUIA+CSS_FLUJO;panel.replaceChildren(estilos,crear("h2","MOVIMIENTOS"),
+  crear("p",[a.tipo_nombre||a.tipo_operativo,a.lugar,[a.hora_inicio,a.hora_fin].filter(Boolean).join(" a ")].filter(Boolean).join(" · "),"mg-contexto"));
  const opciones=crear("div","","mg-opciones"),ayuda=crear("p","","mg-ayuda"),acciones=crear("div","","mg-acciones");
  const modalidades=[["total","RELEVO TOTAL","Reemplazar una o varias dotaciones completas."],["parcial","RELEVO PARCIAL","Cambiar móvil, personal o elementos."],["acople","ACOPLE","Incorporar personal, móviles o elementos."],["retiro","RETIRO","Desafectar personal, móviles o elementos."]];
  for(const [id,titulo,desc] of modalidades){
   const boton=btn("",()=>elegir(id));boton.dataset.modalidad=id;boton.setAttribute("aria-pressed","false");boton.append(crear("strong",titulo),crear("small",desc));opciones.append(boton);
  }
- panel.append(opciones,ayuda,acciones);
+ const progreso=crear("div","","mg-progreso"),navegacion=crear("div","","mg-navegacion");
+ panel.append(ayuda,opciones,acciones,progreso);
  const selector=select([["","Sin otro operativo registrado"],...otros.map(r=>[r.id,[r.tipo_nombre||r.tipo_operativo,r.lugar,r.hora_inicio].filter(Boolean).join(" · ")])],"","Otra patrulla");
  const lab=crear("label","Otra patrulla / operativo (opcional)");lab.append(selector);lab.hidden=true;panel.append(lab);
- const zona=crear("div","","mg-unidades"),estado=crear("p","","mg-resultado"),resumen=crear("pre"),error=crear("p");error.dataset.error="";error.setAttribute("role","alert");estado.setAttribute("aria-live","polite");resumen.dataset.resumen="";resumen.style.whiteSpace="pre-wrap";
+ const zona=crear("div","","mg-unidades"),estado=crear("p","","mg-resultado"),resumen=crear("div"),error=crear("p");error.dataset.error="";error.setAttribute("role","alert");estado.setAttribute("aria-live","polite");resumen.dataset.resumen="";resumen.style.whiteSpace="pre-wrap";
  const enviar=btn("Confirmar y enviar por WhatsApp",guardar),reintentar=btn("Volver a abrir WhatsApp",()=>{if(guardado)abrirWhatsappAppDirectamente(guardado);});reintentar.hidden=true;
  const tipoInforme=select([["","Automático"]],"","Tipo de informe institucional");
  const campoTipo=crear("label","Tipo de informe institucional");campoTipo.append(tipoInforme);campoTipo.hidden=true;
@@ -53,7 +54,7 @@ export async function iniciarMovimientosUnificados({host,operativoSeleccionado}=
   const fila=crear("details","","mg-recurso");fila.append(crear("summary",hora+" · "+(e.tipo_informe_movimiento||e.modo||"Movimiento")),crear("p",e.texto||"Sin texto registrado"));historial.append(fila);
  }
  panel.append(actualVista,historial);
- const resultado=crear("section","","mg-resultado-panel");resultado.append(crear("h3","Resultado previsto"),campoTipo,estado,resumen,vista,error,enviar,reintentar);resultado.hidden=true;panel.append(zona,resultado);
+ const resultado=crear("section","","mg-resultado-panel");resultado.append(crear("h3","Resultado previsto"),campoTipo,estado,resumen,vista,error,enviar,reintentar);resultado.hidden=true;panel.append(zona,resultado,navegacion);
  const grupos=[["personal","Personal policial",unico([...(padron.personal||[]),...(catalogo.personal||[])])],...catalogo.elementos.map(g=>["elementos."+g.clave,g.etiqueta,g.items])];
  const nombre=k=>grupos.find(g=>g[0]===k)?.[1]||k.replace("elementos.","");
  const origenU=n=>origenUnidad(actual,otro,n),origenR=r=>origenRecurso(actual,otro,r.grupo,r.valor);
@@ -84,7 +85,15 @@ export async function iniciarMovimientosUnificados({host,operativoSeleccionado}=
     textoPrevio.textContent=construirInformeMovimientoUnificado(plan.principal,a,hora)+(plan.secundario?"\n\n────────────\n\n"+construirInformeMovimientoUnificado(plan.secundario,b,hora):"");
    }else textoPrevio.textContent="";
    estado.textContent=plan?tituloMovimientoUnificado(plan.principal)+(plan.secundario?" + "+tituloMovimientoUnificado(plan.secundario)+" (otra patrulla)":""):r.modificoAsociaciones?"Sólo organización · no se enviará un informe":"Sin movimientos ni cambios de organización";
-   resumen.textContent="Dotación resultante:\n"+resumenDotacion(plan?.principal.vigente||actual)+(plan?.secundario?"\n\nOtra patrulla:\n"+resumenDotacion(plan.secundario.vigente):"");
+   resumen.replaceChildren();
+   if(plan){
+    for(const [titulo,dotacion,estilo] of [["Se retira",plan.principal.retirados,"baja"],["Se incorpora",plan.principal.incorporados,"alta"],["Queda en servicio",plan.principal.vigente,"vigente"]]){
+     const bloqueResumen=crear("section","","mg-resumen-grupo");bloqueResumen.dataset.accion=estilo;
+     const filas=[...dotacion.personal,...dotacion.moviles.map(x=>"Móvil "+x),...dotacion.motos.map(x=>"Moto "+x),...Object.entries(dotacion.elementos).flatMap(([k,vs])=>vs.map(x=>nombre("elementos."+k)+": "+x))];
+     bloqueResumen.append(crear("strong",titulo+" ("+filas.length+")"));if(!filas.length)bloqueResumen.append(crear("small","Ninguno"));else filas.forEach(x=>bloqueResumen.append(crear("small",x)));resumen.append(bloqueResumen);
+    }
+    if(plan.secundario)resumen.append(crear("p","Otra patrulla: "+resumenDotacion(plan.secundario.vigente)));
+   }else resumen.textContent="Dotación actual: "+resumenDotacion(actual);
    enviar.textContent=plan?"Confirmar y enviar por WhatsApp":"Guardar organización sin enviar";
    enviar.disabled=guardando||(!plan&&!r.modificoAsociaciones);return r;
   }catch(e){estado.textContent=e.message;resumen.textContent="";vista.hidden=true;campoTipo.hidden=true;enviar.disabled=true;return null;}
@@ -171,10 +180,10 @@ export async function iniciarMovimientosUnificados({host,operativoSeleccionado}=
   if(guardando||terminado)return;
   if(modalidad===id&&!avanzado)return;
   if(modalidad&&JSON.stringify(distribucion)!==JSON.stringify(crearDistribucionUnidades(actual,otro,asocA,asocB))&&!confirm("¿Cambiar de movimiento y descartar la selección actual?"))return;
-  modalidad=id;avanzado=false;b=null;otro=null;asocB=[];selector.value="";tipoInforme.value="";
+  modalidad=id;avanzado=false;paso=id==="acople"?"entrada":"salida";categoria=id==="acople"||!actual.moviles.length&&!actual.motos.length?"personal":"moviles";grupoEquipo="";b=null;otro=null;asocB=[];selector.value="";tipoInforme.value="";
   distribucion=crearDistribucionUnidades(actual,null,asocA,[]);pintar();
  }
- const restablecer=()=>{distribucion=crearDistribucionUnidades(actual,otro,asocA,asocB);tipoInforme.value="";pintar();};
+ const restablecer=()=>{distribucion=crearDistribucionUnidades(actual,otro,asocA,asocB);tipoInforme.value="";paso=modalidad==="acople"?"entrada":"salida";pintar();};
  function bloque(titulo,subtitulo){
   const c=crear("section","","mg-unidad");c.append(crear("h3",titulo));if(subtitulo)c.append(crear("p",subtitulo));return c;
  }
@@ -225,66 +234,169 @@ export async function iniciarMovimientosUnificados({host,operativoSeleccionado}=
   }
   return c;
  }
- function entradaRecurso(){
-  const c=bloque("Incorporar personal o elementos","No hace falta incorporar un móvil. Seleccioná el destino únicamente si corresponde.");
-  const tipo=select(grupos.map(([k,n])=>[k,n]),"personal","Tipo de recurso entrante"),item=select([],"","Recurso entrante");
-  const destino=select([["","Sin móvil asociado"],...distribucion.unidades.filter(u=>u.accion!=="baja"&&u.accion!=="interviene").map(u=>[u.numero,(u.tipo==="motos"?"Moto ":"Móvil ")+u.numero])],"","Móvil asociado (opcional)");
-  function refrescar(){
-   item.replaceChildren();for(const [v,t] of [["","Seleccioná el recurso"],...listaDisponible(tipo.value,grupos.find(g=>g[0]===tipo.value)?.[2]||[]).map(v=>[v,v])]){const o=crear("option",t);o.value=v;item.append(o);}
+
+ // Flujo guiado: una decisión a la vez. El motor de recursos y la salida
+ // institucional permanecen intactos. Ninguna asociación se presume.
+ const categorias=[["moviles","Móviles"],["personal","Personal"],["elementos","Elementos"]];
+ const coincide=(r,k)=>k==="personal"?r.grupo==="personal":r.grupo.startsWith("elementos.");
+ const entradas=()=>distribucion.recursos.filter(r=>origenR(r)==="externo");
+ const unidadesNuevas=()=>distribucion.unidades.filter(u=>origenU(u.numero)==="externo");
+ const salidas=()=>distribucion.recursos.filter(r=>origenR(r)==="principal"&&baja(r));
+ const unidadesBaja=()=>distribucion.unidades.filter(u=>origenU(u.numero)==="principal"&&u.accion==="baja");
+ const cantidad=(k,lado)=>k==="moviles"?(lado==="salida"?unidadesBaja():unidadesNuevas()).length:(lado==="salida"?salidas():entradas()).filter(r=>coincide(r,k)).length;
+ const tieneSeleccion=lado=>categorias.some(([k])=>cantidad(k,lado)>0);
+ const requiereEntrada=()=>modalidad==="total"||(modalidad==="parcial"&&(cantidad("personal","salida")||cantidad("elementos","salida")));
+ const etiquetaUnidad=u=>(u.tipo==="motos"?"Moto ":"Móvil ")+u.numero;
+ function quitarUnidad(u){
+  const anterior=distribucion.unidades.find(v=>v.numero===u.reemplaza);
+  if(anterior)anterior.accion="";
+  for(const r of distribucion.recursos.filter(r=>r.unidad===u.numero)){
+   const propia=origenR(r)==="principal";
+   r.unidad=propia&&anterior?anterior.numero:"";r.accion=propia?"":"alta";
   }
-  tipo.addEventListener("change",refrescar);refrescar();
-  c.append(tipo,item,destino,btn("+ Incorporar recurso",()=>{if(!item.value)return;distribucion.recursos.push({grupo:tipo.value,valor:item.value,unidad:destino.value,accion:destino.value?"":"alta"});pintar();}));
+  distribucion.unidades=distribucion.unidades.filter(v=>v!==u);pintar();
+ }
+ function menu(){
+  const original=crearDistribucionUnidades(actual,otro,asocA,asocB);
+  if(JSON.stringify(distribucion)!==JSON.stringify(original)&&!confirm("¿Volver al menú y descartar la selección actual?"))return;
+  modalidad="";avanzado=false;paso="menu";b=null;otro=null;asocB=[];selector.value="";tipoInforme.value="";
+  distribucion=crearDistribucionUnidades(actual,null,asocA,[]);pintar();
+ }
+ function filaSeleccion(titulo,subtitulo,etiqueta,accion,seleccionada=false){
+  const fila=crear("div","","mg-lista-fila"),info=crear("div","","mg-lista-info"),boton=btn(etiqueta,accion);
+  info.append(crear("strong",titulo));if(subtitulo)info.append(crear("small",subtitulo));
+  boton.className="mg-mini";if(seleccionada)fila.dataset.elegido="true";
+  fila.append(info,boton);return fila;
+ }
+ function buscador(items,render){
+  const c=crear("div","","mg-busqueda"),input=crear("input"),lista=crear("div","","mg-lista");
+  input.type="search";input.placeholder="Buscar por nombre o número…";input.setAttribute("aria-label","Buscar recursos");
+  function filtrar(){
+   const q=clave(input.value||""),coinciden=items.filter(x=>!q||clave(x.etiqueta).includes(q));
+   lista.replaceChildren();coinciden.slice(0,12).forEach(x=>lista.append(render(x)));
+   if(!coinciden.length)lista.append(crear("p","No se encontraron recursos disponibles."));
+   else if(coinciden.length>12)lista.append(crear("small","Mostrando 12 de "+coinciden.length+". Escribí para encontrar otro recurso."));
+  }
+  input.addEventListener("input",filtrar);c.append(input,lista);filtrar();return c;
+ }
+ function mostrarSeleccionadas(k,lado){
+  const c=crear("section","","mg-seleccionadas");
+  const rows=lado==="salida"?(k==="moviles"?unidadesBaja():salidas().filter(r=>coincide(r,k))):(k==="moviles"?unidadesNuevas():entradas().filter(r=>coincide(r,k)));
+  if(!rows.length)return c;
+  c.append(crear("h4",(lado==="salida"?"Seleccionados para retirar o cambiar":"Seleccionados para incorporar")+" ("+rows.length+")"));
+  for(const r of rows){
+   if(k==="moviles"){
+    if(lado==="entrada")c.append(filaSeleccion(etiquetaUnidad(r),r.reemplaza?"Reemplaza al móvil "+r.reemplaza:"","Quitar",()=>quitarUnidad(r),true));
+    else{
+     const reemplazo=unidadesNuevas().find(u=>u.reemplaza===r.numero);
+     c.append(filaSeleccion(etiquetaUnidad(r),reemplazo?"Reemplazo: "+etiquetaUnidad(reemplazo):"Se retira","Deshacer",()=>{
+      if(reemplazo){quitarUnidad(reemplazo);return;}
+      r.accion="";for(const x of distribucion.recursos.filter(x=>x.unidadRetirada===r.numero)){x.unidad=r.numero;delete x.unidadRetirada;}pintar();
+     },true));
+    }
+   }else if(lado==="salida"){
+    const porUnidad=distribucion.unidades.some(u=>u.numero===r.unidad&&u.accion==="baja");
+    if(porUnidad)c.append(crear("small",r.valor+" · se retira con el móvil "+r.unidad));
+    else c.append(filaSeleccion(r.valor,nombre(r.grupo),"Deshacer",()=>seleccionarBaja(r),true));
+   }else{
+    const fila=filaSeleccion(r.valor,nombre(r.grupo),"Quitar",()=>{distribucion.recursos=distribucion.recursos.filter(x=>x!==r);pintar();},true);
+    const disponibles=distribucion.unidades.filter(u=>u.accion!=="baja"&&u.accion!=="interviene");
+    if(disponibles.length){
+     const d=select([["","Sin móvil asociado"],...disponibles.map(u=>[u.numero,etiquetaUnidad(u)])],r.unidad,"Móvil asociado a "+r.valor);
+     d.addEventListener("change",()=>{r.unidad=d.value;r.accion=r.unidad?"":"alta";});
+     const l=crear("label","Móvil asociado (opcional)");l.append(d);fila.append(l);
+    }
+    c.append(fila);
+   }
+  }
+  return c;
+ }
+ function selectorCategoria(permitidas){
+  const tabs=crear("div","","mg-tabs");if(!permitidas.some(([k])=>k===categoria))categoria=permitidas[0]?.[0]||"personal";
+  for(const [k,t] of permitidas){
+   const n=cantidad(k,paso),b=btn(t+(n?" · "+n:""),()=>{categoria=k;grupoEquipo="";pintar();});
+   b.setAttribute("aria-pressed",String(categoria===k));tabs.append(b);
+  }
+  zona.append(tabs);
+ }
+ function listaSaliente(){
+  zona.append(mostrarSeleccionadas(categoria,"salida"));
+  if(categoria==="moviles"){
+   const pendientes=distribucion.unidades.filter(u=>origenU(u.numero)==="principal"&&!u.accion);
+   if(!pendientes.length)zona.append(crear("p","No hay más móviles vigentes para seleccionar."));
+   for(const u of pendientes)zona.append(unidadActual(u));
+   if(modalidad==="total")zona.append(crear("p","Si hay personal o elementos sin móvil asociado, seleccionalos en sus respectivas pestañas."));
+   return;
+  }
+  const pendientes=distribucion.recursos.filter(r=>origenR(r)==="principal"&&!baja(r)&&coincide(r,categoria));
+  zona.append(buscador(pendientes.map(r=>({etiqueta:r.valor+" "+nombre(r.grupo),r})),({r})=>filaSeleccion(r.valor,nombre(r.grupo)+(r.unidad?" · Móvil "+r.unidad:""),"Retirar",()=>seleccionarBaja(r))));
+  if(modalidad==="total"&&pendientes.length){
+   zona.append(btn("Seleccionar todos los "+(categoria==="personal"?"efectivos":"elementos")+" de esta pestaña",()=>{
+    if(!confirm("¿Confirmás retirar todos los recursos restantes de esta categoría?"))return;
+    pendientes.forEach(r=>{r.unidad="";r.accion="baja";});pintar();
+   }));
+  }
+ }
+ function listaEntrante(){
+  zona.append(mostrarSeleccionadas(categoria,"entrada"));
+  if(categoria==="moviles"){
+   const items=["moviles","motos"].flatMap(tipo=>unico(padron[tipo]||[]).filter(v=>!distribucion.unidades.some(u=>u.numero===v)).map(numero=>({tipo,numero,etiqueta:(tipo==="motos"?"Moto ":"Móvil ")+numero})));
+   zona.append(buscador(items,x=>filaSeleccion(x.etiqueta,"","Agregar",()=>{distribucion.unidades.push({tipo:x.tipo,numero:x.numero,accion:"alta"});pintar();})));return;
+  }
+  let k="personal";
+  if(categoria==="elementos"){
+   const equipos=grupos.filter(([g])=>g!=="personal");
+   if(!equipos.length){zona.append(crear("p","No hay categorías de elementos disponibles."));return;}
+   if(!equipos.some(([g])=>g===grupoEquipo))grupoEquipo=equipos[0][0];
+   const sel=select(equipos.map(([g,n])=>[g,n]),grupoEquipo,"Tipo de elemento");
+   sel.addEventListener("change",()=>{grupoEquipo=sel.value;pintar();});const l=crear("label","Tipo de elemento");l.append(sel);zona.append(l);k=grupoEquipo;
+  }
+  const disponibles=listaDisponible(k,grupos.find(g=>g[0]===k)?.[2]||[]);
+  zona.append(buscador(disponibles.map(v=>({valor:v,etiqueta:v})),({valor})=>filaSeleccion(valor,nombre(k),"Agregar",()=>{distribucion.recursos.push({grupo:k,valor,unidad:"",accion:"alta"});pintar();})));
+ }
+ function resumenSeleccion(){
+  const c=crear("div","","mg-contador");
+  for(const lado of ["salida","entrada"]){
+   if((lado==="salida"&&modalidad==="acople")||(lado==="entrada"&&modalidad==="retiro"))continue;
+   const txt=categorias.map(([k,t])=>cantidad(k,lado)+" "+t.toLowerCase()).join(" · ");
+   c.append(crear("small",(lado==="salida"?"Sale: ":"Entra: ")+txt));
+  }
   return c;
  }
  function pintarGuiado(){
-  zona.replaceChildren();
-  const salientes=modalidad!=="acople",entrantes=modalidad!=="retiro";
-  if(salientes){
-   zona.append(crear("h3",modalidad==="parcial"?"1. Elegí qué se reemplaza":"1. Elegí qué se retira"));
-   distribucion.unidades.filter(u=>origenU(u.numero)==="principal").forEach(u=>zona.append(unidadActual(u)));
-   const propios=distribucion.recursos.filter(r=>origenR(r)==="principal");
-   for(const [titulo,filtro] of [["Personal policial",r=>r.grupo==="personal"],["Elementos",r=>r.grupo!=="personal"]]){
-    const items=propios.filter(filtro);if(!items.length)continue;
-    const d=crear("details","","mg-unidad");d.open=modalidad==="parcial"||!distribucion.unidades.length;d.append(crear("summary",titulo+" · "+items.length));items.forEach(r=>d.append(recursoSaliente(r)));zona.append(d);
-   }
-   if(modalidad==="total"&&propios.some(r=>!r.unidad&&!r.accion))zona.append(crear("p","Hay recursos sin asociación: seleccioná expresamente los que integran la dotación saliente. No se presume a qué móvil pertenecen."));
+  zona.replaceChildren();navegacion.replaceChildren();progreso.replaceChildren();
+  const etapas=modalidad==="acople"?["entrada","revision"]:modalidad==="retiro"?["salida","revision"]:["salida",...(modalidad==="total"||requiereEntrada()||paso==="entrada"?["entrada"]:[]),"revision"];
+  const nombres={salida:"Sale",entrada:"Entra",revision:"Revisar"};
+  etapas.forEach((s,i)=>{const e=crear("span",(i+1)+". "+nombres[s]);if(s===paso)e.dataset.actual="true";progreso.append(e);});
+  if(paso==="revision"){
+   resultado.hidden=false;vista.open=true;mostrar();
+   navegacion.append(btn("Volver a editar",()=>{paso=etapas.at(-2);pintar();}));return;
   }
-  if(entrantes){
-   zona.append(crear("h3",salientes?"2. Elegí qué ingresa":"1. Elegí qué se incorpora"));
-   if(modalidad!=="parcial")zona.append(agregarUnidad());
-   zona.append(entradaRecurso());
-   const nuevas=distribucion.unidades.filter(u=>origenU(u.numero)==="externo"),recursos=distribucion.recursos.filter(r=>origenR(r)==="externo");
-   if(nuevas.length||recursos.length){
-    const c=bloque("Incorporaciones seleccionadas");nuevas.forEach(u=>{
-     const fila=crear("div","","mg-recurso");fila.append(crear("strong",(u.tipo==="motos"?"Moto ":"Móvil ")+u.numero));
-     if(u.reemplaza)fila.append(crear("small","Reemplaza al móvil "+u.reemplaza));
-     fila.append(btn("Deshacer incorporación",()=>{
-      const anterior=distribucion.unidades.find(v=>v.numero===u.reemplaza);
-      if(anterior)anterior.accion="";
-      for(const r of distribucion.recursos.filter(r=>r.unidad===u.numero)){
-       const propia=origenR(r)==="principal";
-       r.unidad=propia&&anterior?anterior.numero:"";r.accion=propia?"":"alta";
-      }
-      distribucion.unidades=distribucion.unidades.filter(v=>v!==u);pintar();
-     }));c.append(fila);
-    });
-    recursos.forEach(r=>{const fila=crear("div","","mg-recurso");fila.append(crear("strong",r.valor),crear("small",nombre(r.grupo)+(r.unidad?" · Móvil "+r.unidad:" · Sin móvil asociado")),btn("Quitar de la selección",()=>{distribucion.recursos=distribucion.recursos.filter(x=>x!==r);pintar();}));c.append(fila);});zona.append(c);
-   }
-  }
-  error.textContent="";mostrar();
+  resultado.hidden=true;
+  zona.append(crear("h3",paso==="salida"?(modalidad==="parcial"?"¿Qué necesita cambiar?":"¿Qué se retira?"):(modalidad==="acople"?"¿Qué se incorpora?":"¿Qué ingresa en reemplazo?")));
+  zona.append(crear("p",paso==="salida"&&modalidad==="parcial"?"Elegí las categorías que cambian. El cambio de móvil conserva al personal y los elementos no seleccionados.":"Elegí una categoría. Podés cambiar de pestaña sin perder lo seleccionado.","mg-instruccion"));
+  let permitidas=categorias;
+  if(modalidad==="parcial"&&paso==="entrada")permitidas=categorias.filter(([k])=>k!=="moviles"&&cantidad(k,"salida"));
+  selectorCategoria(permitidas);zona.append(resumenSeleccion());
+  if(paso==="salida")listaSaliente();else listaEntrante();
+  const siguiente=paso==="salida"&&requiereEntrada()?"entrada":"revision";
+  const avanzar=btn(siguiente==="entrada"?"Continuar: qué ingresa":"Revisar movimiento",()=>{
+   if(!tieneSeleccion(paso))return;paso=siguiente;
+   if(paso==="entrada")categoria=modalidad==="total"?"moviles":cantidad("personal","salida")?"personal":"elementos";pintar();
+  });avanzar.disabled=!tieneSeleccion(paso);navegacion.append(avanzar);
+  if(paso==="entrada"&&modalidad!=="acople")navegacion.append(btn("Volver: qué se retira",()=>{paso="salida";pintar();}));
  }
  function pintar(){
   if(guardando||terminado)return;
-  opciones.querySelectorAll("button").forEach(boton=>boton.setAttribute("aria-pressed",String(boton.dataset.modalidad===modalidad)));
-  resultado.hidden=!modalidad&&!avanzado;lab.hidden=!avanzado;acciones.replaceChildren();
-  ayuda.textContent=avanzado?"Organización por móvil y transferencias entre operativos. Revisá cada asociación antes de confirmar.":modalidades.find(m=>m[0]===modalidad)?.[2]||"Seleccioná una de las cuatro opciones.";
-  if(!modalidad&&!avanzado){zona.replaceChildren();return;}
-  acciones.append(btn("Reiniciar selección",restablecer));
-  acciones.append(btn(avanzado?"Volver al formulario guiado":"Opciones avanzadas: otra patrulla / organizar por móvil",()=>{
-   if(avanzado){if(!modalidad){avanzado=false;pintar();return;}if(!confirm("¿Volver al formulario guiado y reiniciar las selecciones?"))return;avanzado=false;b=null;otro=null;asocB=[];selector.value="";restablecer();}
-   else{avanzado=true;pintar();}
-  }));
-  if(avanzado)pintarAvanzado();else pintarGuiado();
+  const enMenu=!modalidad&&!avanzado;opciones.hidden=!enMenu;actualVista.hidden=!enMenu;historial.hidden=!enMenu;lab.hidden=!avanzado;progreso.hidden=enMenu||avanzado;navegacion.replaceChildren();acciones.replaceChildren();
+  resultado.hidden=!avanzado&&paso!=="revision";
+  ayuda.textContent=enMenu?"¿Qué necesitás hacer?":avanzado?"Transferir recursos entre operativos u organizar asociaciones.":modalidades.find(m=>m[0]===modalidad)?.[1]||"";
+  if(enMenu){
+   zona.replaceChildren();
+   const b=btn("Intercambio entre operativos / organizar dotación",()=>{avanzado=true;paso="avanzado";pintar();});b.className="mg-secundario";acciones.append(b);return;
+  }
+  const volver=btn("← Volver a movimientos",menu);volver.className="mg-secundario";acciones.append(volver);
+  if(avanzado){pintarAvanzado();return;}pintarGuiado();
  }
  selector.addEventListener("change",()=>{
   if(JSON.stringify(distribucion)!==JSON.stringify(crearDistribucionUnidades(actual,otro,asocA,asocB))&&!confirm("Cambiar la patrulla reinicia las selecciones. ¿Continuar?")){selector.value=b?.id||"";return;}
@@ -321,4 +433,33 @@ const CSS_GUIA=`
 .igp-movimientos .mg-recurso[data-accion="baja"]{border-left:4px solid #f7a4a4}
 .igp-movimientos .mg-resultado-panel{display:grid;gap:8px}
 @media(max-width:360px){.igp-movimientos .mg-opciones{grid-template-columns:1fr}}
+`;
+
+const CSS_FLUJO=`
+.igp-movimientos .mg-opciones{grid-template-columns:1fr!important;gap:8px}
+.igp-movimientos .mg-opciones button{min-height:74px!important;padding:12px 14px!important;border:1px solid #69829e!important}
+.igp-movimientos .mg-opciones strong{font-size:16px}
+.igp-movimientos .mg-ayuda{font-size:18px;font-weight:800;margin:14px 0 8px}
+.igp-movimientos .mg-contexto{font-size:13px!important;color:#b8d1e6!important}
+.igp-movimientos .mg-progreso,.igp-movimientos .mg-tabs{display:flex;gap:6px;flex-wrap:wrap}
+.igp-movimientos .mg-progreso span{flex:1;text-align:center;padding:8px 4px;border-bottom:3px solid #65758a;font-size:13px;font-weight:700}
+.igp-movimientos .mg-progreso [data-actual="true"]{border-color:#8ed1ff;color:#fff!important;background:#174d77;border-radius:6px 6px 0 0}
+.igp-movimientos .mg-tabs button{flex:1;width:auto!important;padding:9px 4px!important;font-size:13px;background:#344a65!important}
+.igp-movimientos .mg-tabs [aria-pressed="true"]{background:#1763ae!important;border:2px solid #b5dcff}
+.igp-movimientos .mg-contador{display:grid;gap:4px;background:#172534;border-radius:8px;padding:9px}
+.igp-movimientos .mg-lista-fila{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:9px 0;border-bottom:1px solid #52647b}
+.igp-movimientos .mg-lista-info{flex:1;min-width:120px;display:grid;gap:3px}
+.igp-movimientos .mg-lista-info strong{font-size:14px}
+.igp-movimientos .mg-lista-fila button.mg-mini{width:auto!important;min-height:40px;padding:7px 10px!important;font-size:13px}
+.igp-movimientos .mg-lista-fila label{flex-basis:100%;font-size:12px}
+.igp-movimientos .mg-lista-fila[data-elegido="true"]{border-left:3px solid #72c9a4;padding-left:8px}
+.igp-movimientos .mg-busqueda input{box-sizing:border-box;width:100%;min-height:44px;padding:10px;color:#142b49!important;background:#f8fafc!important;border:1px solid #8699b4;border-radius:8px;font-size:16px}
+.igp-movimientos .mg-seleccionadas:empty{display:none}
+.igp-movimientos .mg-navegacion{display:grid;gap:8px}
+.igp-movimientos .mg-secundario,.igp-movimientos .mg-navegacion button+button{background:#344a65!important;font-size:13px}
+.igp-movimientos .mg-resumen-grupo{display:grid;gap:5px;border-left:4px solid #94a3b8;padding:9px 10px;margin:5px 0;background:#203346;border-radius:6px}
+.igp-movimientos .mg-resumen-grupo[data-accion="baja"]{border-left-color:#f7a4a4}
+.igp-movimientos .mg-resumen-grupo[data-accion="alta"]{border-left-color:#72c9a4}
+.igp-movimientos .mg-unidades h3{margin:5px 0}
+.igp-movimientos .mg-instruccion{margin:0!important}
 `;
