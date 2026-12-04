@@ -288,14 +288,14 @@
       ]
     },
     "backend/dominio/finaliza/recursos-finaliza.js": {
-      "sha": "dc648df4a99de76a61629a9b21cf7d4e6b17e309",
+      "sha": "55d3a8e3d51d3de25ae8c6e0ca1b1d20e2800726",
       "alcance": [
         "finalizado",
         "presencia-activa"
       ]
     },
     "backend/dominio/finaliza/validar-dotacion-finalizado.js": {
-      "sha": "7b6404ab9f4c93c92d108562be4da01c53c3c533",
+      "sha": "c33fd4cce7a8e632431834ff041d5f63bff917f1",
       "alcance": [
         "finalizado",
         "presencia-activa"
@@ -1675,6 +1675,13 @@
         "relevo",
         "acople",
         "retiro"
+      ]
+    },
+    "tests/finalizado-herencia-elementos-20261204.test.mjs": {
+      "sha": "0ae439ed95ca1ef293d33db0412367ab44acdff7",
+      "alcance": [
+        "finalizado",
+        "presencia-activa"
       ]
     }
   }

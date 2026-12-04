@@ -7,7 +7,7 @@ export function resolverRecursosInicioParaFinaliza(operativo = {}) {
       personal: Array.isArray(vigentes.personal) ? vigentes.personal : [],
       moviles: Array.isArray(vigentes.moviles) ? vigentes.moviles : [],
       motos: Array.isArray(vigentes.motos) ? vigentes.motos : [],
-      elementos: objeto(vigentes.elementos)
+      elementos: normalizarElementosVigentesFinaliza(vigentes.elementos)
     };
     return {
       ...construirResumenRecursosOperativos(seleccionInicial),
@@ -45,7 +45,9 @@ export function resolverRecursosInicioParaFinaliza(operativo = {}) {
   );
 
   const elementosFuente = payload.elementos ?? inicio.elementos ?? operativo.elementos ?? datos.elementos_inicio ?? datos.elementos ?? metadata.elementos_inicio ?? metadata.elementos;
-  const elementos = normalizarElementosTexto(elementosFuente);
+  const elementos = typeof elementosFuente === "object" && elementosFuente !== null && !Array.isArray(elementosFuente)
+    ? normalizarElementosTexto(normalizarElementosVigentesFinaliza(elementosFuente))
+    : normalizarElementosTexto(elementosFuente);
 
   const seleccionInicial = construirSeleccionInicial({
     personal,
@@ -63,6 +65,37 @@ export function resolverRecursosInicioParaFinaliza(operativo = {}) {
     tieneMovilidad: Boolean(texto(movilesMotos)),
     tieneElementos: Boolean(texto(elementos))
   };
+}
+
+// CONTRATO FINALIZADO: los estados producidos por Stats y por InformesGP
+// usan nombres de categorías diferentes. Normalizar únicamente las claves,
+// jamás los números de inventario. El estado vigente es autoritativo incluso
+// cuando un RETIRO deja una categoría vacía; no reponer elementos del INICIO.
+// El catálogo de disponibilidad no puede descartar equipo declarado.
+export function normalizarElementosVigentesFinaliza(fuente) {
+  const grupos = [
+    ["escopetas", "escopeta"], ["ht"], ["pda"],
+    ["impresoras", "impresora"], ["alometros", "alometro"],
+    ["alcoholimetros", "alcoholimetro"]
+  ];
+  const entrada = typeof fuente === "string" && fuente.trim().startsWith("{")
+    ? objeto(fuente) : fuente;
+  const filas = typeof entrada === "string"
+    ? entrada.split(/\r?\n/).filter(l => l.includes(":")).map(l => {
+        const i = l.indexOf(":"); return [l.slice(0,i),l.slice(i+1)];
+      })
+    : Object.entries(objeto(entrada));
+  const resultado = {};
+  for (const [canonica, ...aliases] of grupos) {
+    // Si hay una clave canónica explícita, prevalece sobre un alias legado.
+    // Así un retiro no revive elementos de un alias antiguo.
+    const exacta = filas.find(([k]) => k === canonica);
+    const candidatas = exacta ? [exacta] : filas.filter(([k]) =>
+      [canonica,...aliases].includes(claveComparacion(k)));
+    resultado[canonica] = unicos(candidatas.flatMap(([,valor]) =>
+      lista(valor).filter(v => v !== "/")));
+  }
+  return resultado;
 }
 
 // La jerarquía sólo afecta la presentación institucional; no modifica la
@@ -143,10 +176,7 @@ function resolverElementosSeleccionados(fuente, textoNormalizado, gruposCatalogo
 
   if (fuente && typeof fuente === "object" && !Array.isArray(fuente)) {
     for (const grupo of gruposCatalogo) {
-      const candidatos = fuente[grupo.clave]
-        ?? fuente[aliasElemento(grupo.clave)]
-        ?? fuente[grupo.etiqueta]
-        ?? fuente[grupo.etiquetaSalida];
+      const candidatos = normalizarElementosVigentesFinaliza(fuente)[grupo.clave];
       resultado[grupo.clave] = filtrarContraCatalogo(lista(candidatos), grupo.items || []);
     }
     return resultado;
