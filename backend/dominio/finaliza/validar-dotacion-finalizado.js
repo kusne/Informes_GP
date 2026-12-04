@@ -1,4 +1,4 @@
-import { construirResumenRecursosOperativos } from "../compartido/recursos/catalogo-recursos-operativos.js";
+import { resolverRecursosInicioParaFinaliza } from "./recursos-finaliza.js";
 
 function clave(valor) {
   return String(valor ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g,"")
@@ -22,7 +22,9 @@ export function validarDotacionFinalizadoContraEstado(estado={},payload={}) {
   if (!version || version!==String(estado.updated_at||"")) {
     throw Error("La dotación cambió o no pudo verificarse al FINALIZAR. Volvé a abrir el operativo para utilizar el último RELEVO o RETIRO.");
   }
-  const esperado=construirResumenRecursosOperativos(vigente);
+  // Comparar contra la misma fuente canónica que se muestra en pantalla.
+  // Un bloque vacío no debe pasar la validación si la dotación tiene equipos.
+  const esperado=resolverRecursosInicioParaFinaliza(estado);
   const diferencias=[];
   if (recursos.fuente_personal==="INICIO" &&
     !iguales(recursos.personal,esperado.personal,/\r?\n/))

@@ -59,7 +59,7 @@ function resolverHoraInforme(informe = {}) {
 
   const fecha = new Date(informe.fecha || Date.now());
   if (!Number.isNaN(fecha.getTime())) {
-    return `${String(fecha.getHours()).padStart(2, "0")}:${String(fecha.getMinutes()).padStart(2, "0")}`;
+    return new Intl.DateTimeFormat("en-GB",{timeZone:"America/Argentina/Buenos_Aires",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).format(fecha);
   }
 
   return "--:--";
@@ -163,8 +163,13 @@ function construirDecreto46022(informe) {
   const numeroActa = normalizarNumeroActa(f.numero_acta);
   const operativoCumplimentado = construirDescripcionOperativo(informe, { mayusculas: true });
 
+  // El juzgado y el destino físico son independientes: jamás inferir uno del otro.
+  const destinos = {"SANTA FE":"Santa Fe","RINCON":"San José del Rincón","RECREO":"Recreo","SAUCE VIEJO":"Sauce Viejo","SANTO TOME":"Santo Tomé"};
+  const juzgadoClave = texto(f.juzgado).toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+  const juzgado = juzgadoClave === "OTRO" ? texto(f.juzgado_otro) : (destinos[juzgadoClave] || "");
+  const corralon = texto(f.corralon_destino);
   const observacion = [
-    `Realizando ${operativoCumplimentado} procedemos a la detención en zona segura de un MOTOVEHÍCULO marca ${marca} modelo ${modelo}, dominio ${dominio}, labrándose acta de infracción N° ${numeroActa} por el código/s ${codigos.join(", ")}, remitiendo el birrodado al corralón de San José del Rincón.`,
+    `Realizando ${operativoCumplimentado} procedemos a la detención en zona segura de un MOTOVEHÍCULO marca ${marca} modelo ${modelo}, dominio ${dominio}, labrándose acta de infracción N° ${numeroActa} por el código/s ${codigos.join(", ")}, remitiendo el birrodado al corralón${corralon ? " de "+corralon : ""}.`,
     "Labrando acta de inventario.",
     "Cabe destacar que se realizó consulta sobre el vehículo y persona por posibles requerimientos legales vigentes, con resultados negativos."
   ].join(" ");
@@ -184,6 +189,8 @@ function construirDecreto46022(informe) {
     "",
     "*PERSONAL*",
     normalizarPersonalInstitucional(recursos.personal) || "/",
+    "",
+    `*JUZGADO:* ${juzgado || "/"}`,
     "",
     `*OBSERVACIÓN:* ${observacion}`
   ];

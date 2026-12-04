@@ -25,7 +25,7 @@ function informeDePrueba() {
       numero_acta: "070022956",
       codigos_infraccion: "9119, 4084",
       lugar_procedimiento: "RN 168 KM 7,5",
-      juzgado: "RINCON"
+      juzgado: "RINCON", corralon_destino: "San José del Rincón"
     }
   };
 }
@@ -39,9 +39,9 @@ test("460/22 imprime la observación institucional con tildes, requerimientos y 
   assert.doesNotMatch(salida, /\bDECTO\b|\brequirimientos\b|\bSan Jose del Rincon\b/i);
 });
 
-test("460/22 no agrega JUZGADO al final incluso si se eligió un juzgado en el formulario", () => {
+test("460/22 imprime el juzgado seleccionado antes de la observación", () => {
   const salida = construirTextoInformeEspecial(informeDePrueba());
-  assert.doesNotMatch(salida, /\*JUZGADO:\*/);
+  assert.match(salida, /\*JUZGADO:\* San José del Rincón/);
   assert.ok(salida.endsWith("con resultados negativos."));
   assert.equal((salida.match(/\*OBSERVACIÓN:\*/g) || []).length, 1);
 });
@@ -53,4 +53,19 @@ test("460/22 conserva fecha, hora y recursos del operativo", () => {
   assert.match(salida, /\*FECHA:\* 21\/10\/2026/);
   assert.match(salida, /\*MÓVIL:\* 10139/);
   assert.match(salida, /\*PERSONAL\*\nSubinspector Mariaux Alejandra Anahi/);
+});
+
+test("Santa Fe no se sustituye por Rincón; corralón y juzgado independientes",()=>{
+ const i=informeDePrueba();i.formulario.juzgado="SANTA FE";i.formulario.corralon_destino="Santa Fe";
+ const a=construirTextoInformeEspecial(i);
+ assert.match(a,/\*JUZGADO:\* Santa Fe/);assert.match(a,/corralón de Santa Fe/);assert.doesNotMatch(a,/San José del Rincón/);
+ i.formulario.corralon_destino="San José del Rincón";
+ const b=construirTextoInformeEspecial(i);
+ assert.match(b,/\*JUZGADO:\* Santa Fe/);assert.match(b,/corralón de San José del Rincón/);
+ i.formulario.juzgado="OTRO";i.formulario.juzgado_otro="Juzgado de prueba";
+ assert.match(construirTextoInformeEspecial(i),/\*JUZGADO:\* Juzgado de prueba/);
+});
+test("Sin corralón declarado, no se inventa Rincón ni otro destino",()=>{
+ const i=informeDePrueba();delete i.formulario.corralon_destino;i.formulario.juzgado="SANTA FE";
+ assert.doesNotMatch(construirTextoInformeEspecial(i),/San José del Rincón/);
 });

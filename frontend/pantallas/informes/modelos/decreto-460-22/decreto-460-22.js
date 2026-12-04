@@ -19,16 +19,18 @@ export async function iniciarModeloInformeUI({ form, operativoSeleccionado } = {
   const refrescarHoraAutomatica = (notificar = false) => {
     if (!horaInforme) return;
     if (horaInforme.dataset.horaEditada === "true" && horaInforme.value) return;
-    const ahora = new Date();
-    const horaActual = String(ahora.getHours()).padStart(2, "0") + ":" +
-      String(ahora.getMinutes()).padStart(2, "0");
+    const horaActual = new Intl.DateTimeFormat("en-GB",{
+      timeZone:"America/Argentina/Buenos_Aires",hour:"2-digit",minute:"2-digit",hourCycle:"h23"
+    }).format(new Date());
     if (horaInforme.value === horaActual) return;
     horaInforme.value = horaActual;
     if (notificar) form.dispatchEvent(new Event("input", { bubbles: true }));
   };
-  horaInforme?.addEventListener("input", () => {
+  const marcarHoraEditada = () => {
     horaInforme.dataset.horaEditada = horaInforme.value ? "true" : "false";
-  });
+  };
+  horaInforme?.addEventListener("input", marcarHoraEditada);
+  horaInforme?.addEventListener("change", marcarHoraEditada);
   refrescarHoraAutomatica();
 
   const prepararHoraParaEnvio = (evento) => {
@@ -39,6 +41,8 @@ export async function iniciarModeloInformeUI({ form, operativoSeleccionado } = {
     if (!evento.target?.closest?.("#botonEnviarWhatsapp")) return;
     // Captura: se actualiza antes del click que prepara el texto para WSP.
     refrescarHoraAutomatica(true);
+    // Releer los campos visibles aun si el navegador no emitió change.
+    form.dispatchEvent(new Event("input",{bubbles:true}));
   };
   document.addEventListener("click", prepararHoraParaEnvio, true);
 
