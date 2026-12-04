@@ -375,13 +375,13 @@
       ]
     },
     "backend/dominio/informes/modelos/decreto-460-22/salida-texto.js": {
-      "sha": "23b96eba568076a29d683fe979fa5ac8f07fb5b2",
+      "sha": "0ab4f9b481f0aa0f3f9294f088e2fda1de401ed1",
       "alcance": [
         "decreto-460-22"
       ]
     },
     "backend/dominio/informes/modelos/decreto-460-22/validaciones.js": {
-      "sha": "bbae9c34695c47fa6bcd15f273d6a802178248b5",
+      "sha": "b3dc137f205981e5b9b26f6ef8878e6acafe8a44",
       "alcance": [
         "decreto-460-22"
       ]
@@ -1172,13 +1172,13 @@
       ]
     },
     "frontend/pantallas/informes/modelos/decreto-460-22/decreto-460-22.html": {
-      "sha": "04832b1ece07929cc37102f3f72faeff6931cfd7",
+      "sha": "24367ccac8e5d25df75c435e39ab2f20ce697958",
       "alcance": [
         "decreto-460-22"
       ]
     },
     "frontend/pantallas/informes/modelos/decreto-460-22/decreto-460-22.js": {
-      "sha": "7b89c2f5d2e0e8696991ab3ce775c88cf6119e8e",
+      "sha": "8d904a72ddf38bf73d04751431f15c40106169bd",
       "alcance": [
         "decreto-460-22"
       ]
@@ -1682,6 +1682,18 @@
       "alcance": [
         "finalizado",
         "presencia-activa"
+      ]
+    },
+    "tests/decreto-460-22-salida.test.mjs": {
+      "sha": "3daf75707136ccb7d9b336a0c1ad04e21597eb67",
+      "alcance": [
+        "decreto-460-22"
+      ]
+    },
+    "tests/decreto-460-22-guardia-y-hora-20261121.test.mjs": {
+      "sha": "9ee836d9173591efe9b1990a222417d0d7efbc85",
+      "alcance": [
+        "decreto-460-22"
       ]
     }
   }
