@@ -1695,6 +1695,12 @@
       "alcance": [
         "decreto-460-22"
       ]
+    },
+    "tests/decreto-460-22-guardia-desktop.test.mjs": {
+      "sha": "080ae76ec686ec7b6062333452f92f854f14e12b",
+      "alcance": [
+        "decreto-460-22"
+      ]
     }
   }
 }
