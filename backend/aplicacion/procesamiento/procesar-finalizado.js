@@ -49,6 +49,7 @@ export function procesarFinalizadoFormulario({
   };
 
   const errores = validarFinalizadoBase(actual);
+  aplicarCierresInternos(actual);
   const texto = construirTextoFinalizadoBase(actual);
   const supabasePayload = mapearFinalizadoParaSupabase({ ...actual, texto });
 
@@ -109,4 +110,23 @@ function normalizarJsonArrays(datos, claves) {
 
 function normalizarTipo(valor) {
   return String(valor || "GENERICO").trim().toUpperCase().replaceAll("-", "_").replace(/\s+/g, "_");
+}
+
+// La copia de finalización alimenta tanto el mensaje como el registro persistido.
+// No mutar el operativo seleccionado: el inicio conserva todas las órdenes.
+function aplicarCierresInternos(actual) {
+  const op = actual.operativo;
+  const registro = op?.registro_original?.tipoFinalizado
+    ? op.registro_original : op?.datos?.registro_original;
+  if (!registro?.tipoFinalizado || !Array.isArray(registro.ordenesFinalizado) ||
+      !Array.isArray(registro.cierresInternosTemporal)) return;
+
+  const tipo_nombre = registro.tipoFinalizado;
+  const ordenes_origen = [...registro.ordenesFinalizado];
+  actual.operativo = {...op,tipo_nombre,ordenes_origen,
+    datos:{...op.datos,tipo_nombre,ordenes_origen}};
+  const manual = String(actual.formulario.observaciones || '').trim();
+  const cierres = registro.cierresInternosTemporal.map(c=>c?.texto)
+    .filter(t=>t && !manual.includes(t));
+  actual.formulario.observaciones = [manual,...new Set(cierres)].filter(Boolean).join('\n');
 }
