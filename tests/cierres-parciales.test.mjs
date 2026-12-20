@@ -24,3 +24,14 @@ test('la orden corta sale del título, se documenta una vez y el inicio permanec
     assert.deepEqual(op,original);
   }
 });
+
+test('un operativo sin cierres internos conserva su título, órdenes y observación', () => {
+  const op = {tipo_nombre:'OCV',hora_inicio:'07:00',hora_fin:'12:00',
+    datos:{ordenes_origen:['O. S. G.P N°1001/26'], registro_original:{}}};
+  const {actual,supabasePayload} = procesarFinalizadoFormulario({
+    operativoSeleccionado:op,formulario:{observaciones:'Sin cambios.'}
+  });
+  assert.equal(actual.operativo.tipo_nombre,'OCV');
+  assert.equal(supabasePayload.observaciones,'Sin cambios.');
+  assert.deepEqual(supabasePayload.datos.ordenes_origen,op.datos.ordenes_origen);
+});
