@@ -1,3 +1,6 @@
+import { leerOperativosSelector, invalidarLecturaSelectorOperativos, precargarOperativosSelector } from "../../../api/operativos-selector-api.js";
+import { renderContadorOperativos } from "./componentes/contador-operativos/contador-operativos.js";
+import { renderSelectorOperativoContextual } from "./componentes/selector-operativo-contextual/selector-operativo-contextual.js";
 import { listarModelosInformesGP } from "../informes/modelos-informes.js";
 import { renderAvisoModoEnsayo } from "./componentes/aviso-modo-ensayo/aviso-modo-ensayo.js";
 import {
@@ -24,6 +27,7 @@ let listenerModeloInformeRegistrado = false;
 let listenerVolverInformesRegistrado = false;
 let listenerReanudacionRegistrado = false;
 let timeoutRefresco = null;
+let secuenciaCarga = 0;
 
 const ID_HOST_PANTALLA_PRINCIPAL = "pantallaPrincipalHost";
 const ID_PAGINA_DETALLE_INFORME = "informeDetallePaginaHost";
@@ -60,7 +64,16 @@ export async function iniciarPantallaPrincipal({ hostSelector }) {
   // INICIA es el modo operativo por defecto. Así el contador y el selector
   // se cargan apenas abre la aplicación, sin exigir una selección previa.
   const selectorModo = document.querySelector("#selectorModoInformeSelect, #selectorModoInforme");
-  if (selectorModo) selectorModo.value = "INICIA";
+  if (selectorModo) {
+    selectorModo.value = "INICIA";
+    // Adelantar también una futura elección de modo: en móviles, el usuario
+    // abre el desplegable nativo antes de confirmar qué informe necesita.
+    const prepararEleccion = () => {
+      if (!modoEnsayoActivo()) void precargarOperativosSelector({ guardiaFecha: obtenerGuardiaFecha0600() });
+    };
+    selectorModo.addEventListener("pointerdown", prepararEleccion);
+    selectorModo.addEventListener("focus", prepararEleccion);
+  }
 
   // INICIA se pinta y consulta en paralelo. La interfaz local no debe esperar a
   // Supabase para aparecer. Realtime se difiere hasta que el arranque crítico
@@ -75,6 +88,7 @@ export async function iniciarPantallaPrincipal({ hostSelector }) {
 }
 
 async function cambiarModoPantalla(modo, { operativosPrefetched = null } = {}) {
+  ++secuenciaCarga;
   salirVistaDetalleInformes();
   estadoPantalla.modo = normalizarModo(modo);
   estadoPantalla.operativoSeleccionado = null;
@@ -85,10 +99,16 @@ async function cambiarModoPantalla(modo, { operativosPrefetched = null } = {}) {
   // La consulta de operativos es la primera tarea de contenido del arranque.
   if (["INICIA","FINALIZA","RELEVO","ACOPLE","RETIRO","MOVIMIENTOS","PRESENCIA_ACTIVA"].includes(estadoPantalla.modo)) {
     mostrarEsperaSeleccionOperativo(estadoPantalla.modo);
+    // No permitir seleccionar una opción del modo anterior mientras llega la lista.
+    const selectorHost = document.querySelector("#selectorOperativoContextualHost");
+    if (selectorHost) selectorHost.innerHTML = '<div class="selector-operativo-contextual operativo-select-wrap"><select disabled><option>Cargando operativos...</option></select></div>';
+    renderContadorOperativos("#contadorOperativosHost", 0);
   }
 
+  const cambio = secuenciaCarga;
   await registrarModoSeguro(estadoPantalla.modo);
   await registrarOperativoSeguro(null);
+  if (cambio !== secuenciaCarga) return;
 
   await recargarItemsPantalla({
     motivo: "cambio-modo",
@@ -100,10 +120,12 @@ async function recargarItemsPantalla({
   motivo = "",
   operativosPrefetched = null
 } = {}) {
+  const carga = ++secuenciaCarga;
   const modo = estadoPantalla.modo;
+  const vigente = () => carga === secuenciaCarga && modo === estadoPantalla.modo;
   const refrescoNoDestructivo = esRefrescoNoDestructivo(motivo);
   const guardiaCambiada = await sincronizarGuardiaFechaActualSeguro();
-  if (modo !== estadoPantalla.modo) return;
+  if (!vigente()) return;
 
   if (!refrescoNoDestructivo) {
     estadoPantalla.operativoSeleccionado = null;
@@ -112,6 +134,9 @@ async function recargarItemsPantalla({
     await registrarOperativoSeguro(null);
   }
 
+  if (!vigente()) return;
+  // La revisión consulta EN CURSO al mismo tiempo que los pendientes.
+  const revisionPrefetched = modo === "INICIA" ? obtenerOperativosSeguro("FINALIZA") : null;
   let items = [];
 
   // Hasta que se elija un operativo sólo se consultan los operativos y se
@@ -125,7 +150,7 @@ async function recargarItemsPantalla({
     items = modo === "INICIA" && !guardiaCambiada && operativosPrefetched
       ? await operativosPrefetched
       : await obtenerOperativosSeguro(modo);
-    if (modo !== estadoPantalla.modo) return;
+    if (!vigente()) return;
 
     // Si Realtime actualiza la lista mientras el usuario está completando un
     // formulario, el operativo que está editando se mantiene disponible en
@@ -141,7 +166,7 @@ async function recargarItemsPantalla({
     estadoPantalla.modelosInformesDisponibles = [];
   }
 
-  if (modo !== estadoPantalla.modo) return;
+  if (!vigente()) return;
 
   estadoPantalla.cantidadOperativos = items.length;
 
@@ -152,21 +177,26 @@ async function recargarItemsPantalla({
     operativos: modo === "INFORMES" ? [] : items
   });
 
+  if (!vigente()) return;
   actualizarTituloContador(modo);
   aplicarSuperficieExclusivaControlMoviles(modo);
 
   if (modo !== "INFORMES" && modo !== "CONTROL_MOVILES") {
-    await renderContadorSeguro(estadoPantalla.cantidadOperativos);
+    renderContadorSeguro(estadoPantalla.cantidadOperativos);
 
     await renderSelectorOperativoSeguro({
       modo,
       items
     });
 
+    if (!vigente()) return;
     if (modo === "INICIA") {
-      await renderSelectorRevisionInicioSeguro({
-        conservar: refrescoNoDestructivo && estadoPantalla.inicioRevisionActivo
-      });
+      // La lista principal ya es utilizable. La revisión no bloquea el arranque.
+      void renderSelectorRevisionInicioSeguro({
+        conservar: refrescoNoDestructivo && estadoPantalla.inicioRevisionActivo,
+        operativosPrefetched: revisionPrefetched,
+        vigente
+      }).catch(error => console.warn("[Informes_GP] Selector revisión INICIO:", error));
     }
 
     if (refrescoNoDestructivo && estadoPantalla.operativoSeleccionado && !estadoPantalla.inicioRevisionActivo) {
@@ -316,14 +346,10 @@ async function iniciarSelectorModoSeguro() {
   }
 }
 
-async function renderContadorSeguro(cantidad) {
+function renderContadorSeguro(cantidad) {
   try {
-    const modulo = await import("./componentes/contador-operativos/contador-operativos.js");
-
-    if (typeof modulo.renderContadorOperativos === "function") {
-      await modulo.renderContadorOperativos("#contadorOperativosHost", cantidad);
-      return;
-    }
+    renderContadorOperativos("#contadorOperativosHost", cantidad);
+    return;
   } catch (error) {
     console.warn("[Informes_GP] Error cargando contador. Se usa fallback.", error);
   }
@@ -339,14 +365,13 @@ async function renderSelectorOperativoSeguro({
   items
 }) {
   try {
-    const modulo = await import("./componentes/selector-operativo-contextual/selector-operativo-contextual.js");
-
-    if (typeof modulo.renderSelectorOperativoContextual === "function") {
-      await modulo.renderSelectorOperativoContextual({
+    if (typeof renderSelectorOperativoContextual === "function") {
+      await renderSelectorOperativoContextual({
         hostSelector: "#selectorOperativoContextualHost",
         modo,
         operativosIniciales: items,
         onChange: async (item) => {
+          if (modo !== estadoPantalla.modo) return;
           if (estadoPantalla.modo === "INFORMES") {
             estadoPantalla.modeloInformeSeleccionado = item;
             estadoPantalla.operativoSeleccionado = null;
@@ -400,16 +425,16 @@ async function renderSelectorOperativoSeguro({
 
 // En INICIA el selector de programados permanece independiente. Los ya
 // iniciados se consultan con la misma fuente EN CURSO que usa FINALIZADO.
-async function renderSelectorRevisionInicioSeguro({ conservar = false } = {}) {
+async function renderSelectorRevisionInicioSeguro({ conservar = false, operativosPrefetched = null, vigente = () => true } = {}) {
   if (estadoPantalla.modo !== "INICIA") return;
   const host = document.querySelector("#selectorOperativoContextualHost");
   if (!host) return;
 
-  const lista = (await obtenerOperativosSeguro("FINALIZA")).filter(op =>
+  const lista = (await (operativosPrefetched || obtenerOperativosSeguro("FINALIZA"))).filter(op =>
     String(op?.estado || "").toUpperCase() === "EN_CURSO" &&
     Boolean(op?.operativo_key && op?.guardia_fecha)
   );
-  if (estadoPantalla.modo !== "INICIA" || !host.isConnected) return;
+  if (!vigente() || estadoPantalla.modo !== "INICIA" || !host.isConnected) return;
 
   host.querySelector("#selectorRevisionInicioHost")?.remove();
   const bloque = document.createElement("section");
@@ -618,13 +643,7 @@ async function obtenerOperativosSeguro(modo) {
   }
 
   try {
-    const modulo = await import("../../../api/app-api.js");
-
-    if (typeof modulo.obtenerOperativosPorModo !== "function") {
-      throw new Error("06_Operativos/operativos.js no exporta obtenerOperativosPorModo.");
-    }
-
-    return await modulo.obtenerOperativosPorModo(modo);
+    return await leerOperativosSelector(modo, { guardiaFecha: obtenerGuardiaFechaActual() || obtenerGuardiaFecha0600() });
   } catch (error) {
     console.error("[Informes_GP] Error leyendo operativos:", error);
     return [];
@@ -703,6 +722,7 @@ async function sincronizarGuardiaFechaActualSeguro() {
     return false;
   }
 
+  invalidarLecturaSelectorOperativos();
   establecerGuardiaFechaOperativos(guardiaNueva);
   registrarGuardiaFecha(guardiaNueva);
 
@@ -744,7 +764,8 @@ function registrarListenerReanudacionApp() {
 
   const refrescarSiCorresponde = () => {
     if (document.visibilityState && document.visibilityState !== "visible") return;
-    if (!["INICIA", "FINALIZA"].includes(estadoPantalla.modo)) return;
+    invalidarLecturaSelectorOperativos();
+    if (!["INICIA", "FINALIZA", "MOVIMIENTOS", "RELEVO", "ACOPLE", "RETIRO", "PRESENCIA_ACTIVA"].includes(estadoPantalla.modo)) return;
     recargarItemsDebounce("reanudacion-app");
   };
 
@@ -924,12 +945,9 @@ function registrarListenerRealtime() {
 function manejarCambioSupabase(detalle = {}) {
   const recurso = String(detalle.recurso || detalle.categoria || "").trim().toUpperCase();
 
-  if (estadoPantalla.modo === "INFORMES") {
-    return;
-  }
-
   if (recurso === "OPERATIVOS") {
-    recargarItemsDebounce("realtime-operativos");
+    invalidarLecturaSelectorOperativos();
+    if (estadoPantalla.modo !== "INFORMES") recargarItemsDebounce("realtime-operativos");
   }
 }
 
@@ -975,6 +993,7 @@ function registrarListenerPostEnvio() {
   };
 
   window.addEventListener("informesgp:envio-whatsapp-ok", () => {
+    invalidarLecturaSelectorOperativos();
     // No recargar DOM/red en el mismo instante en que Android/iOS está
     // transfiriendo el foco a WhatsApp. Se actualiza al volver a Informes GP.
     refrescoPostEnvioPendiente = true;

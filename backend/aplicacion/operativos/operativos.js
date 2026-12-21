@@ -14,6 +14,32 @@ import {
 import { modoEnsayoActivo } from "../../infraestructura/ensayo/modo-ensayo.js";
 import { obtenerOperativosEnsayoPorModo } from "../../infraestructura/ensayo/operativos-ensayo.js";
 
+const lecturasDirectas = {
+  listarEstadosOperativosRestRapido,
+  listarUltimosEstadosOperativosRestRapido,
+  listarOperativosProgramadosRestRapido
+};
+
+// Una tanda de selectores comparte las mismas lecturas REST, incluso cuando
+// INICIO y FINALIZADO se solicitan simultáneamente. No hay almacenamiento en disco.
+export function crearLecturasOperativosCompartidas() {
+  const peticiones = new Map();
+  return Object.fromEntries(Object.entries(lecturasDirectas).map(([nombre, leer]) => [
+    nombre,
+    (filtros) => {
+      const clave = JSON.stringify([nombre, filtros]);
+      if (!peticiones.has(clave)) {
+        const peticion = leer(filtros).catch(error => {
+          peticiones.delete(clave);
+          throw error;
+        });
+        peticiones.set(clave, peticion);
+      }
+      return peticiones.get(clave);
+    }
+  ]));
+}
+
 export async function obtenerOperativosPorModo(modo, opciones = {}) {
   const modoNormalizado = normalizarModo(modo);
   const contexto = obtenerContextoOperativos();
@@ -39,7 +65,8 @@ export async function obtenerOperativosPorModo(modo, opciones = {}) {
     const operativos = await obtenerOperativosDesdeSupabase({
       modo: modoNormalizado,
       guardiaFecha,
-      ahora: opciones.ahora instanceof Date ? opciones.ahora : new Date()
+      ahora: opciones.ahora instanceof Date ? opciones.ahora : new Date(),
+      lecturas: opciones.lecturas || lecturasDirectas
     });
 
     const normalizados = filtrarSegunModo(modoNormalizado, normalizarOperativos(operativos));
@@ -63,7 +90,12 @@ export async function obtenerOperativosPorModo(modo, opciones = {}) {
   return cache;
 }
 
-async function obtenerOperativosDesdeSupabase({ modo, guardiaFecha, ahora = new Date() }) {
+async function obtenerOperativosDesdeSupabase({ modo, guardiaFecha, ahora = new Date(), lecturas = lecturasDirectas }) {
+  const {
+    listarEstadosOperativosRestRapido,
+    listarUltimosEstadosOperativosRestRapido,
+    listarOperativosProgramadosRestRapido
+  } = lecturas;
   if (modo === "INICIA") {
     const [programadosResultado, estadosResultado] = await Promise.allSettled([
       listarOperativosProgramadosRestRapido({
@@ -113,6 +145,13 @@ async function obtenerOperativosDesdeSupabase({ modo, guardiaFecha, ahora = new 
       );
     }
 
+    // La búsqueda de procedimientos abiertos no depende de las demás lecturas;
+    // iniciarla en paralelo evita una segunda ronda de red para FINALIZADO.
+    const incluyeProcedimientos = ["FINALIZA", "PROCEDIMIENTO"].includes(modo);
+    const indiceProcedimientos = promesas.length;
+    if (incluyeProcedimientos) {
+      promesas.push(listarUltimosEstadosOperativosRestRapido({ limite: 100 }));
+    }
     const resultados = await Promise.allSettled(promesas);
     const estadosActualResultado = resultados[0];
     const programadosActualResultado = resultados[1];
@@ -132,13 +171,14 @@ async function obtenerOperativosDesdeSupabase({ modo, guardiaFecha, ahora = new 
 
     // EN_PROCEDIMIENTO puede superar cualquier límite horario/guardia.
     // Para FINALIZAR no restringirlo a las 6 horas de tolerancia anterior.
-    let enProcedimientoAbiertos=[];
-    if(["FINALIZA","PROCEDIMIENTO"].includes(modo)){
-      try{
-        enProcedimientoAbiertos=(await listarUltimosEstadosOperativosRestRapido({limite:100}))
-          .filter(op=>normalizarEstado(op?.estado)==="EN_PROCEDIMIENTO");
-      }catch(error){
-        console.warn("[Informes_GP] No se pudo consultar procedimientos abiertos de guardias anteriores:",error);
+    let enProcedimientoAbiertos = [];
+    if (incluyeProcedimientos) {
+      const resultado = resultados[indiceProcedimientos];
+      if (resultado.status === "fulfilled") {
+        enProcedimientoAbiertos = (resultado.value || [])
+          .filter(op => normalizarEstado(op?.estado) === "EN_PROCEDIMIENTO");
+      } else {
+        console.warn("[Informes_GP] No se pudo consultar procedimientos abiertos de guardias anteriores:", resultado.reason);
       }
     }
     if (!guardiaAnterior) return combinarOperativosSinDuplicar([...actualEnriquecido,...enProcedimientoAbiertos]);
