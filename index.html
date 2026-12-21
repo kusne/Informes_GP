@@ -2838,6 +2838,27 @@ body.informe-detalle-activo {
       setTimeout(() => { void iniciarTareasSecundarias(); }, 15000);
     }, { once: true });
 
+    // Adelantar datos mientras se descargan el bootstrap y los demás módulos.
+    // La API liviana comparte la misma tanda que utilizará el selector.
+    const paramsArranque = new URLSearchParams(window.location.search);
+    const ensayoArranque = ["ensayo", "demo"].some(clave =>
+      ["1", "true", "si", "sí", "on"].includes((paramsArranque.get(clave) || "").trim().toLowerCase())
+    );
+    if (!ensayoArranque) {
+      void import("./api/operativos-selector-api.js")
+        .then(api => api.precargarOperativosSelector())
+        .catch(error => console.warn("[Informes_GP] Precarga operativos:", error));
+    }
+
+    // Iniciar la descarga del grafo crítico sin ejecutar el bootstrap antes
+    // del script de compatibilidad ni cambiar la política de actualización.
+    for (const ruta of ["./frontend/app/app-bootstrap.js", "./frontend/app/app.js"]) {
+      const preload = document.createElement("link");
+      preload.rel = "modulepreload";
+      preload.href = ruta + sufijo;
+      document.head.appendChild(preload);
+    }
+
     // Único script de compatibilidad necesario para la pantalla principal.
     await cargarScript(`./frontend/compatibilidad/pantalla-principal/pantalla-principal-flujo.js${sufijo}`);
 
