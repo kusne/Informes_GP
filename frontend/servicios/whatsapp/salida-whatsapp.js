@@ -1,3 +1,4 @@
+import { aplicarRotuloRelevoWhatsapp } from "./rotulo-relevo-whatsapp.js";
 import {
   obtenerEstadoInformes,
   suscribirEstadoInformes
@@ -141,7 +142,7 @@ export async function manejarEnvioWhatsapp({ boton = null, getContexto } = {}) {
     return;
   }
 
-  const texto = limpiarBloqueLegacyFotos(String(salida.texto || ""));
+  const texto = aplicarRotuloRelevoWhatsapp(limpiarBloqueLegacyFotos(String(salida.texto || "")), modo);
 
   if (!texto) {
     alert("No hay texto generado para enviar por WhatsApp.");
@@ -445,7 +446,7 @@ function actualizarVistaPreviaSalida({ host, getContexto } = {}) {
     return;
   }
 
-  const texto = limpiarBloqueLegacyFotos(String(salida.texto || ""));
+  const texto = aplicarRotuloRelevoWhatsapp(limpiarBloqueLegacyFotos(String(salida.texto || "")), modo);
   const errores = Array.isArray(salida.errores) ? salida.errores.filter(Boolean) : [];
 
   preview.textContent = texto || "Complete el formulario para generar el texto.";
@@ -752,3 +753,4 @@ function escapeHtml(valor) {
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#039;");
 }
+
