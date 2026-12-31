@@ -16,3 +16,11 @@ El texto completo que se envía por WhatsApp y se registra es un contrato. Sólo
 Tipos: inicio, finalizado, presencia-activa, acople, relevo, retiro, intercambio-moviles, intercambio-elementos, procedimiento, control-superior, alcoholemia-positiva, decreto-460-22, control-armas, retencion-licencia, requisa-vehicular.
 
 Regla establecida el 30/11/2026.
+
+## Control obligatorio de integración (todos los agentes, incluido OpenCode)
+
+- Antes de editar, leer el contrato de salida y las pruebas existentes; modificar únicamente el aspecto autorizado. En WhatsApp los asteriscos de apertura/cierre son delimitadores, no parte del rótulo. Para O.OP 2288/26 reemplazar sólo la palabra de inicio/finalización por RELEVO y conservar el resto del mensaje, sin tocar persistencia ni estados.
+- Para este caso ejecutar `node --test tests/whatsapp-relevo-2288.test.mjs` antes de preparar el PR. Para cualquier corrección ejecutar además `npm run check:todo` sobre la revisión candidata; si no hay entorno local disponible, dejarlo expresamente indicado y esperar el CI completo. No considerar la tarea aprobada por un resultado parcial.
+- Verificar el diff y las autorizaciones del PR antes de enviar la revisión; si falla un check, consultar el log y corregir la causa en la rama del PR, conservando los casos y expectativas que protegen formatos no autorizados. No modificar pruebas, contratos, workflows o protecciones únicamente para obtener verde.
+- `mergeable` significa que no hay conflictos de fusión, no que el PR esté aprobado. Verificar el último SHA del PR, todos los pasos de `regression` aprobados (incluidos alcance y formatos), ausencia de Checks pendientes y la revisión requerida por GitHub. Si falta una revisión, solicitarla al responsable autorizado; no autoaprobar ni usar `--admin`, `--force`, push directo a `main` o desactivar protecciones para eludirla.
+- Informar commit, resultados reales y estado de integración/publicación. Sólo publicar con autorización del propietario; no anunciar cambios en producción mientras el PR siga abierto.

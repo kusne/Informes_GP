@@ -17,6 +17,20 @@ for (const [modo, rotulo] of [["INICIA", "Inicia"], ["FINALIZA", "Finaliza"], ["
     assert.notEqual(payload.estado, "RELEVO");
   });
 }
+test("RELEVO conserva exactamente los dos delimitadores de negrita y el resto del título", () => {
+  for (const [modo, rotulo] of [["INICIA", "Inicia"], ["FINALIZA", "Finaliza"]]) {
+    for (const separador of [" ", "  ", "\t"]) {
+      const original = generar(rotulo).replace("*" + rotulo + " ", "*" + rotulo + separador);
+      const esperado = "*RELEVO" + separador + titulo + " " + orden + "*";
+      const mensaje = aplicarRotuloRelevoWhatsapp(original, modo);
+      const encabezado = mensaje.split("\n")[4];
+      assert.equal(encabezado, esperado);
+      assert.equal([...encabezado].filter(caracter => caracter === "*").length, 2);
+      assert.equal(mensaje, original.replace("*" + rotulo, "*RELEVO"));
+      assert.equal(aplicarRotuloRelevoWhatsapp(mensaje, modo), mensaje);
+    }
+  }
+});
 test("otras modalidades, referencias y modos quedan idénticos", () => {
   for (const [txt, modo] of [
     [generar("Inicia", "Operativo Ordenamiento Vehicular"), "INICIA"],
