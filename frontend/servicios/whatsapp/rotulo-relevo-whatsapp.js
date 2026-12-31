@@ -25,6 +25,8 @@ export function aplicarRotuloRelevoWhatsapp(texto = "", modo = "") {
   const referencias = cuerpo.slice(TITULO.length).trim();
   if (!/^(?:[-–—]\s*)?(?:O\s*\.?\s*(?:S|OP|O)\s*\.?\s*|OP\s*[-–—]?\s*GP|N[º°.])/.test(referencias)) return salida;
   if (!/(?:^|[^\p{L}\p{N}])(?:O\s*\.?\s*OP\.?\s*(?:G\.?\s*P\.?)?|O\s*\.?\s*O\.?\s*(?:G\.?\s*P\.?)?|OP\s*[-–—]?\s*GP)\s*(?:N[º°.]?\s*:?\s*)?2288\s*\/\s*(?:2026|26)(?![\d/])/u.test(referencias)) return salida;
-  lineas[encabezado] = linea.replace(rx, "RELEVO ");
+  // El asterisco inicial y el separador pertenecen al formato de WhatsApp.
+  // Reemplazar el rótulo capturado, no el prefijo completo del título.
+  lineas[encabezado] = linea.replace(rx, (coincidencia, rotulo) => coincidencia.replace(rotulo, "RELEVO"));
   return lineas.join("\n");
 }
