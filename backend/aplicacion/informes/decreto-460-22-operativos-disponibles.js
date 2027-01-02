@@ -10,44 +10,55 @@ const CLAVE_PUBLICA = "sb_publishable_GgrICSZSYl6Fc5D8SzT-aA_GLCB9J01";
 const TABLA_ESTADO_RESUMIDO = "bmzcn_guardias_estado_informes_gp_v1";
 const ESTADOS_HABILITADOS = new Set(["VIGENTE", "EXTENDIDA"]);
 
-export function resolverGuardiaDisponible46022(filas = []) {
-  const registros = Array.isArray(filas) ? filas
-    .filter((fila) => /^\d{4}-\d{2}-\d{2}$/.test(String(fila?.guardia_fecha || "")))
-    .map((fila) => ({
-      guardiaFecha: fila.guardia_fecha,
-      estado: String(fila?.estado || "").trim().toUpperCase()
-    }))
-    .sort((a, b) => a.guardiaFecha.localeCompare(b.guardiaFecha)) : [];
-
-  // Desktop da prioridad a la guardia anterior no cerrada; no confundir
-  // cambio de fecha a las 06:00 con cierre efectivo de sesión.
-  const pendiente = registros.find((fila) => fila.estado !== "FINALIZADA");
-  if (pendiente) return {
-    guardiaFecha: pendiente.guardiaFecha,
-    estado: pendiente.estado,
-    habilitada: ESTADOS_HABILITADOS.has(pendiente.estado)
-  };
-  return {
-    guardiaFecha: "",
-    estado: registros.length ? "FINALIZADA" : "SIN_GUARDIA",
-    habilitada: false
-  };
+// El calendario operativo es el de Santa Fe, no el huso horario del navegador.
+function guardiaArgentina(ahora) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Argentina/Buenos_Aires", year: "numeric", month: "2-digit",
+    day: "2-digit", hour: "2-digit", hourCycle: "h23"
+  }).formatToParts(ahora).filter(x => x.type !== "literal").map(x => [x.type, x.value]));
+  const fecha = p.year + "-" + p.month + "-" + p.day;
+  return Number(p.hour) < 6 ? diaAnterior(fecha) : fecha;
+}
+function diaAnterior(fecha) {
+  const d = new Date(fecha + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
 }
 
-function fechaISO(fecha) {
-  const pad = (n) => String(n).padStart(2, "0");
-  return `${fecha.getFullYear()}-${pad(fecha.getMonth() + 1)}-${pad(fecha.getDate())}`;
+export function resolverGuardiaDisponible46022(filas = [], esperada = guardiaArgentina(new Date())) {
+  const anterior = diaAnterior(esperada);
+  const registros = (Array.isArray(filas) ? filas : [])
+    .filter(fila => /^\d{4}-\d{2}-\d{2}$/.test(String(fila?.guardia_fecha || "")) && fila.guardia_fecha <= esperada)
+    .map(fila => ({
+      guardiaFecha: fila.guardia_fecha,
+      estado: String(fila?.estado || "").trim().toUpperCase(),
+      actualizada: fechaTimestamp46022(fila.actualizada_en)
+    }))
+    .sort((a, b) => b.actualizada - a.actualizada || b.guardiaFecha.localeCompare(a.guardiaFecha));
+  const actual = registros.find(fila => fila.guardiaFecha === esperada);
+  const previa = registros.find(fila => fila.guardiaFecha === anterior);
+  // Una extensión explícita de ayer sólo manda si no existe confirmación de hoy
+  // o si se confirmó después. Jamás reactivar VIGENTES de fechas anteriores.
+  const extension = previa && ["EXTENDIDA", "BLOQUEO_PREVENTIVO"].includes(previa.estado)
+    && (!actual || previa.actualizada > actual.actualizada) ? previa : null;
+  const fila = extension || actual;
+  if (fila) return { guardiaFecha: fila.guardiaFecha, estado: fila.estado,
+    habilitada: ESTADOS_HABILITADOS.has(fila.estado) };
+  return { guardiaFecha: "", estado: registros.some(r => r.estado === "BLOQUEO_PREVENTIVO")
+    ? "BLOQUEO_PREVENTIVO" : registros.length && registros.every(r => r.estado === "FINALIZADA")
+    ? "FINALIZADA" : "SIN_GUARDIA", habilitada: false };
 }
 
 export async function consultarEstadoGuardia46022({
   consultar = globalThis.fetch,
   ahora = new Date()
 } = {}) {
-  const limite = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate() - 7);
+  const esperada = guardiaArgentina(ahora);
+  const limite = diaAnterior(esperada);
   const url = new URL(`/rest/v1/${TABLA_ESTADO_RESUMIDO}`, URL_SUPABASE);
-  url.searchParams.set("select", "guardia_fecha,estado");
-  url.searchParams.set("guardia_fecha", `gte.${fechaISO(limite)}`);
-  url.searchParams.set("order", "guardia_fecha.asc");
+  url.searchParams.set("select", "guardia_fecha,estado,actualizada_en");
+  url.searchParams.set("guardia_fecha", `gte.${limite}`);
+  url.searchParams.set("order", "actualizada_en.desc,guardia_fecha.desc");
 
   const respuesta = await consultar(url.toString(), {
     method: "GET",
@@ -58,7 +69,7 @@ export async function consultarEstadoGuardia46022({
   if (!respuesta.ok) throw new Error(`No se pudo confirmar la guardia en Desktop (${respuesta.status}).`);
   const filas = await respuesta.json();
   if (!Array.isArray(filas)) throw new Error("Estado de guardia inválido.");
-  return resolverGuardiaDisponible46022(filas);
+  return resolverGuardiaDisponible46022(filas, esperada);
 }
 
 export async function obtenerOperativosDisponibles46022({
@@ -110,8 +121,7 @@ export function seleccionarOperativosGuardia46022(operativos = [], guardiaFecha 
   for (const op of operativos) {
     if (!op || String(op.guardia_fecha || "").trim() !== fecha) continue;
     const clave = String(op.operativo_key || "").trim();
-    const estado = estadoOperativo46022(op);
-    if (!clave || (!ESTADOS_ABIERTOS_46022.has(estado) && estado !== "FINALIZADO")) continue;
+    if (!clave) continue;
     const previo = unicos.get(clave);
     if (!previo || fechaModificacion46022(op) >= fechaModificacion46022(previo)) {
       unicos.set(clave, op);

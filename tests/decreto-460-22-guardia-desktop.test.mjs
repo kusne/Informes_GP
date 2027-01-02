@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   resolverGuardiaDisponible46022,
-  obtenerOperativosDisponibles46022
+  obtenerOperativosDisponibles46022, seleccionarOperativosGuardia46022
 } from "../backend/aplicacion/informes/decreto-460-22-operativos-disponibles.js";
 
 const AHORA = new Date("2026-11-17T14:30:00-03:00");
@@ -82,12 +82,12 @@ test("460/22 bloqueo preventivo, sin control o sin conexión impiden recuperar h
   assert.equal(desconectado.estado, "SIN_VERIFICAR");
   assert.deepEqual(desconectado.operativos, []);
 });
-test("460/22 prioriza la guardia anterior no cerrada según Desktop", () => {
+test("460/22 prioriza la confirmación de hoy sobre una extensión anterior", () => {
   const guardia = resolverGuardiaDisponible46022([
     {guardia_fecha:"2026-11-17",estado:"VIGENTE"},
     {guardia_fecha:"2026-11-16",estado:"EXTENDIDA"}
-  ]);
-  assert.equal(guardia.guardiaFecha, "2026-11-16");
+  ], "2026-11-17");
+  assert.equal(guardia.guardiaFecha, "2026-11-17");
 });
 test("460/22 queda encapsulado: selector sin etiqueta, juzgado explícito y actualización del cierre", () => {
   const interfaz = readFileSync(new URL("../frontend/pantallas/informes/informes.js", import.meta.url),"utf8");
@@ -103,4 +103,36 @@ test("460/22 queda encapsulado: selector sin etiqueta, juzgado explícito y actu
   assert.match(sql, /enable row level security/);
   assert.match(sql, /grant select .* to anon, authenticated/);
   assert.doesNotMatch(sql, /grant (?:insert|update|delete).* to anon/);
+});
+
+test("460/22 ignora estados VIGENTE históricos y una extensión ya reemplazada", async () => {
+  const result = await obtenerOperativosDisponibles46022({
+    consultar: respuesta([
+      {guardia_fecha:"2026-12-28",estado:"VIGENTE",actualizada_en:"2026-12-28T09:00:00Z"},
+      {guardia_fecha:"2026-12-30",estado:"VIGENTE",actualizada_en:"2026-12-30T09:00:00Z"},
+      {guardia_fecha:"2026-12-31",estado:"EXTENDIDA",actualizada_en:"2027-01-01T09:00:07Z"},
+      {guardia_fecha:"2027-01-01",estado:"VIGENTE",actualizada_en:"2027-01-01T09:00:22Z"},
+    ]),
+    leerOperativos: async ({guardia_fecha}) => {
+      assert.equal(guardia_fecha,"2027-01-01");
+      return [OP("viejo","2026-12-30","EN_CURSO","2026-12-30T10:00:00Z"),
+        OP("vigente","2027-01-01","EN_CURSO","2027-01-01T10:00:00Z")];
+    },
+    ahora:new Date("2027-01-01T10:00:00-03:00"), ensayo:false
+  });
+  assert.deepEqual(result.operativos.map(x=>x.operativo_key),["vigente"]);
+  assert.equal(resolverGuardiaDisponible46022([{guardia_fecha:"2026-12-30",estado:"VIGENTE"}],"2027-01-01").habilitada,false);
+});
+test("460/22 antes de las 06:00 conserva la fecha anterior en zona Argentina",async()=>{
+  const result=await obtenerOperativosDisponibles46022({
+    consultar:respuesta([{guardia_fecha:"2027-01-01",estado:"VIGENTE"}]),
+    leerOperativos:async({guardia_fecha})=>{assert.equal(guardia_fecha,"2027-01-01");return [];},
+    ensayo:false,ahora:new Date("2027-01-02T08:59:00Z")
+  });
+  assert.equal(result.guardiaFecha,"2027-01-01");
+});
+test("una suspensión más reciente no resucita un EN_CURSO duplicado",()=>{
+  const anterior=OP("x","2027-01-01","EN_CURSO","2027-01-01T09:00:00Z");
+  const posterior={...anterior,estado:"SUSPENDIDO",updated_at:"2027-01-01T10:00:00Z"};
+  assert.deepEqual(seleccionarOperativosGuardia46022([posterior,anterior],"2027-01-01"),[]);
 });
